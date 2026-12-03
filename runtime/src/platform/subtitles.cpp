@@ -12,10 +12,16 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#if defined(GR3_HD_MOVIES)
+#include <atomic>
+#endif
 
 namespace subs {
 namespace {
 
+#if defined(GR3_HD_MOVIES)
+std::atomic<int> hd_preload_hint{-1};
+#endif
 constexpr u32 HEADER = 0x800;      // track header (channels, rate, interleave, sizes)
 constexpr u32 CHUNK = 0x800;       // stereo interleave: left chunk, right chunk, ...
 constexpr u32 BLOCKS = 2 * 1024 * 1024 / 16;
@@ -181,6 +187,9 @@ void on_cd_read(u32 lsn, u32 count, u32 iop_addr) {
                 g_movie_off = 0;
                 g_rate[m.key] = *(const u32*)(mem::iop_ptr(iop_addr) + 4);
                 for (Region& r : g_regions) r.bytes = 0;   // the movie reuses the track buffers
+#if defined(GR3_HD_MOVIES)
+                hd_preload_hint.store(static_cast<int>(m.key) - 0x1000, std::memory_order_release);
+#endif
                 log_write(LOG_MAIN, "subtitles: movie %02d starts", m.key - 0x1000);
             }
     }
@@ -232,6 +241,28 @@ void on_key_on(int core, int voice, u32 spu_addr) {
               (unsigned long long)(disc - (u64)flsn * 2048));
 }
 
+#if defined(GR3_HD_MOVIES)
+int take_hd_preload_hint() {
+    return hd_preload_hint.exchange(-1, std::memory_order_acq_rel);
+}
+
+bool movie_clock(int& number, double& seconds) {
+    std::lock_guard<std::mutex> lk(g_mu);
+    if (!g_movie_active || g_movie_key <= 0x1000 || g_movie_key >= 0x1000 + 100) return false;
+    for (int c = 0; c < 2; ++c) {
+        for (int v = 0; v < 24; ++v) {
+            u16 tag = 0;
+            const float t = voice_time(c, v, tag);
+            if (t >= 0 && tag == g_movie_key) {
+                number = static_cast<int>(tag) - 0x1000;
+                seconds = t;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+#endif
 bool pixels(int pic_w, int pic_h, std::vector<u32>& out, int& w, int& h, u64& version) {
     static std::vector<u32> px;
     static int bw = 0, bh = 0, for_w = 0, for_h = 0;

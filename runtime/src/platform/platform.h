@@ -35,6 +35,7 @@ struct Config {
     int disc = 1;                   // which disc is "inserted" (1 or 2); switching restarts the game
     bool lod_scale = true;          // GPU renderer: texture detail level follows the internal resolution
     bool hud_fix = true;            // widescreen: 2D elements keep their 4:3 proportions (GPU renderer)  // no black bars in cutscenes and battles (PCSX2 patch, marked "may cause error")
+    bool hd_movies = true;           // external MP4 movies (PC)
     bool hd_textures = true;        // GPU renderer: replacement images from the "textures" folder
     bool sharp_text = true;         // GPU renderer: glyphs get sharp contours at high resolution
     bool texture_dump = false;      // GPU renderer: write every new texture to "texdump"

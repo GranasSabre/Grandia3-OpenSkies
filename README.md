@@ -85,6 +85,10 @@ An unofficial pack with all 7,604 textures of the game upscaled 4 times (7.5 GB,
 folder of `Grandia3.exe` so that a `textures` folder sits next to it; F8 switches the textures on and
 off. The pack only works with this version, not with PCSX2.
 
+## HD movie replacements (PC)
+
+Place your USA disc 1 ISO at the repository root as `disc1.iso`. Run `python build.py` on Windows or `python3 build.py` on Linux. The normal build prepares dependencies and generated sources through `tools/hdmovies.py`. HD Movies is built in; replacement videos remain optional. See [HD Movies setup and build instructions](docs/HD_MOVIES.md).
+
 ## Android (test version)
 
 There is a test version for Android phones under [Releases](../../releases) (marked as pre-release,

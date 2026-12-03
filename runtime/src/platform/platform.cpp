@@ -4,6 +4,7 @@
 #include "../ee/kernel.h"
 #include "../savestate.h"
 #include "subtitles.h"
+#include "hdmovies.h"
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
@@ -204,6 +205,12 @@ void load_config(const std::string& path) {
         else if (k == "camera_invert_x") g_cfg.camera_invert_x = iv != 0;
         else if (k == "disc") g_cfg.disc = iv == 2 ? 2 : 1;
         else if (k == "lod_scale") g_cfg.lod_scale = iv != 0;
+#if defined(GR3_HD_MOVIES)
+        else if (k == "hd_movies") {
+            g_cfg.hd_movies = iv != 0;
+            hdmovies::set_enabled(g_cfg.hd_movies);
+        }
+#endif
         else if (k == "hd_textures") g_cfg.hd_textures = iv != 0;
         else if (k == "sharp_text") g_cfg.sharp_text = iv != 0;
         else if (k == "texture_dump") g_cfg.texture_dump = iv != 0;
@@ -280,6 +287,9 @@ void save_config() {
     fprintf(f, "; widescreen: menus, text and map keep their 4:3 proportions (gpu renderer)\nhud_fix = %d\n", g_cfg.hud_fix);
     fprintf(f, "; texture detail follows the internal resolution (sharper mip levels, gpu renderer)\nlod_scale = %d\n", g_cfg.lod_scale);
     fprintf(f, "; HD textures from the folder \"textures\" (gpu renderer, F8 toggles in game)\nhd_textures = %d\n", g_cfg.hd_textures);
+#if defined(GR3_HD_MOVIES)
+    fprintf(f, "; external MP4 movies from the movies folder\nhd_movies = %d\n", g_cfg.hd_movies);
+#endif
     fprintf(f, "; sharp text: smooth glyph contours at high internal resolution (gpu renderer)\nsharp_text = %d\n", g_cfg.sharp_text);
     fprintf(f, "; write every new texture to the folder \"texdump\" (for making texture packs)\ntexture_dump = %d\n", g_cfg.texture_dump);
     fprintf(f, "; HD textures: detail level bias (negative = sharper, e.g. -0.5)\nhd_lod_bias = %.2f\n", g_cfg.hd_lod_bias);
@@ -760,6 +770,18 @@ static void render() {
 
 // Draws the frame texture letterboxed into the back buffer and presents.
 static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
+#if defined(GR3_HD_MOVIES)
+    const int native_tex_h = tex_h;
+    bool hd_movie = false;
+    if (auto* hd = hdmovies::frame(g_dev, g_ctx)) {
+        srv = hd;
+        tex_w = hdmovies::width();
+        tex_h = hdmovies::height();
+        hd_movie = true;
+    }
+#else
+    const int native_tex_h = tex_h;
+#endif
     RECT cr;
     GetClientRect(g_hwnd, &cr);
     float ww = (float)(cr.right - cr.left), wh = (float)(cr.bottom - cr.top);
@@ -773,15 +795,30 @@ static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
         float w = ww, h = wh;
         if (w / h > ar) w = h * ar;
         else h = w / ar;
-        if (g_cfg.integer_scaling && tex_h > 0) {
-            float k = floorf(h / tex_h);
-            if (k >= 1) { h = k * tex_h; w = h * ar; }
+        if (g_cfg.integer_scaling && native_tex_h > 0) {
+            float k = floorf(h / native_tex_h);
+            if (k >= 1) { h = k * native_tex_h; w = h * ar; }
         }
         float x = (ww - w) * 0.5f, y = (wh - h) * 0.5f;
         g_pic_x = x;
         g_pic_y = y;
         g_pic_w = w;
         g_pic_h = h;
+#if defined(GR3_HD_MOVIES)
+        // Fit the active video within the original movie canvas.
+        // Keep g_pic_* unchanged for subtitles and overlays.
+        if (hd_movie && tex_w > 0 && tex_h > 0) {
+            constexpr float movie_canvas_ar = 640.0f / 448.0f;
+            const float movie_ar = (float)tex_w / (float)tex_h;
+            float fw = 1.0f, fh = 1.0f;
+            if (movie_ar >= movie_canvas_ar) fh = movie_canvas_ar / movie_ar;
+            else fw = movie_ar / movie_canvas_ar;
+            x += w * (1.0f - fw) * 0.5f;
+            y += h * (1.0f - fh) * 0.5f;
+            w *= fw;
+            h *= fh;
+        }
+#endif
         // sharpening: scale into an intermediate picture, then sharpen it into the back buffer
         bool cas = g_cfg.sharpen > 0 && g_ps_cas;
         if (cas && (g_mid_w != (int)ww || g_mid_h != (int)wh)) {
