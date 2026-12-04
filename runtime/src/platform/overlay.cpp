@@ -3,6 +3,7 @@
 // paused while it is open. Changes apply at once and are saved when the menu closes.
 #define UNICODE
 #include "platform.h"
+#include "hdmovies.h"
 #include "../ee/kernel.h"
 #include "../savestate.h"
 #include <windows.h>
@@ -128,6 +129,10 @@ void build_items() {
     g_items.push_back({L"Nachschärfen", [&c] { return c.sharpen ? std::to_wstring(c.sharpen) : std::wstring(L"Aus"); },
                        [&c](int dir) { c.sharpen = clampi(c.sharpen + (dir ? dir : 1) * 10, 0, 100); }});
     g_items.push_back({L"HD-Texturen", [&c] { return onoff(c.hd_textures); }, drawn(c.hd_textures)});
+#if defined(GR3_HD_MOVIES)
+    g_items.push_back({L"HD Movies", [&c] { return onoff(c.hd_movies); },
+                        toggle(c.hd_movies, [&c] { hdmovies::set_enabled(c.hd_movies); })});
+#endif
     g_items.push_back({L"Scharfe Schrift", [&c] { return onoff(c.sharp_text); }, drawn(c.sharp_text)});
     g_items.push_back({L"Kinobalken entfernen (experimentell)", [&c] { return onoff(c.remove_letterbox); },
                        drawn(c.remove_letterbox, [&c] { g_ee_patch[1] = g_ee_patch[2] = c.remove_letterbox; })});
@@ -231,6 +236,7 @@ const wchar_t* item_help(const wchar_t* label) {
         {L"Bildfilter", L"Pixel: hart. Weich: geglättet. Scharf-weich: glatt, aber knackig."},
         {L"Nachschärfen", L"Macht Kanten und Texturen schärfer. Aus = wie berechnet."},
         {L"HD-Texturen", L"Nutzt das HD-Texturpaket im Ordner „textures“, falls vorhanden."},
+        {L"HD Movies", L"Use external MP4 files from the movies folder when available."},
         {L"Scharfe Schrift", L"Glättet die Schrift der Spieltexte bei hoher Auflösung."},
         {L"Kinobalken entfernen (experimentell)", L"Entfernt die schwarzen Balken in Zwischensequenzen und Kämpfen."},
         {L"60 fps (experimentell)", L"Doppelte Bildrate beim Laufen durch die Welt. Zwischensequenzen bleiben bei 30."},
