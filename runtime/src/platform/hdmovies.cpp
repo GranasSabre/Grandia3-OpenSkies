@@ -33,7 +33,11 @@ extern "C" {
 
 namespace hdmovies {
 namespace {
-std::atomic<bool> enabled{true};
+// HD_MOVIES_FULL_SHUTDOWN: the menu publishes state; only the render
+// thread stops the worker and releases graphics resources. Preserve an OFF
+// request even if ON is selected again before the next present.
+constexpr unsigned enabled_bit = 1u, shutdown_bit = 2u;
+std::atomic<unsigned> control{enabled_bit};
 // the D3D11 immediate context stays on the render thread.
 enum class Backend { D3D11, Vulkan, CPU };
 Backend backend = Backend::CPU;
@@ -180,6 +184,20 @@ bool open_movie(int n, ID3D11Device* device, Backend mode) {
     log_write(LOG_MAIN, "HDMovies: opened GRM%02d.mp4 (%dx%d, %s, %.3f fps)",
               replacement_movie_number(n), codec->width, codec->height, dec->name, 1.0 / frame_step);
     log_write(LOG_MAIN, "HDMovies: requested backend: %s", backend_name(backend));
+    return true;
+}
+// Seek to the preceding keyframe while preserving the original PTS origin.
+bool seek_movie(double target) {
+    AVStream* st = fmt->streams[stream];
+    if (target <= 0.50 || st->start_time == AV_NOPTS_VALUE) return true;
+    const double tb = av_q2d(st->time_base);
+    if (!(tb > 0)) return true;
+    const int64_t ts = st->start_time + static_cast<int64_t>(std::floor((target - 0.15) / tb));
+    if (av_seek_frame(fmt, stream, ts, AVSEEK_FLAG_BACKWARD) < 0) return false;
+    avcodec_flush_buffers(codec);
+    have_origin = true;
+    origin = st->start_time * tb;
+    next_time = 0;
     return true;
 }
 void reject_backend() {
@@ -373,7 +391,6 @@ bool upload(ID3D11Device* dev, ID3D11DeviceContext* ctx, AVFrame* f) {
     return upload_cpu(dev, ctx, f);
 }
 } // namespace
-static void legacy_set_enabled(bool value) { enabled.store(value, std::memory_order_relaxed); }
 static int legacy_width() { return w; }
 static int legacy_height() { return h; }
 static ID3D11ShaderResourceView* legacy_frame(ID3D11Device* device, ID3D11DeviceContext* context) {
@@ -386,6 +403,10 @@ static ID3D11ShaderResourceView* legacy_frame(ID3D11Device* device, ID3D11Device
     if (n != movie_id || (codec && last_clock >= 0 && t < last_clock - 0.25)) {
         close_movie(); movie_id = n;
         if (!open_best(n, device)) { close_movie(); return nullptr; }
+        if (!seek_movie(t)) {
+            close_movie();
+            if (!open_best(n, device)) { close_movie(); return nullptr; }
+        }
     }
     if (!codec) return nullptr;
     last_clock = t;
@@ -552,20 +573,9 @@ bool convert(Picture& p) {
 // start timestamp, decode from the beginning instead.
 bool start_at(int n, Backend mode, double target) {
     if (!open_movie(n, nullptr, mode)) return false;
-    AVStream* st = fmt->streams[stream];
-    if (target <= 0.50 || st->start_time == AV_NOPTS_VALUE) return true;
-    const double tb = av_q2d(st->time_base);
-    if (!(tb > 0)) return true;
-    const int64_t ts = st->start_time + static_cast<int64_t>(std::floor((target - 0.15) / tb));
-    if (av_seek_frame(fmt, stream, ts, AVSEEK_FLAG_BACKWARD) < 0) {
-        close_movie();
-        return open_movie(n, nullptr, mode);
-    }
-    avcodec_flush_buffers(codec);
-    have_origin = true;
-    origin = st->start_time * tb;
-    next_time = 0;
-    return true;
+    if (seek_movie(target)) return true;
+    close_movie();
+    return open_movie(n, nullptr, mode);
 }
 
 class Buffer {
@@ -702,7 +712,20 @@ public:
         return latest;
     }
 };
-Buffer& buffer() { static Buffer b; return b; }
+std::unique_ptr<Buffer>& buffer_storage() {
+    static std::unique_ptr<Buffer> instance;
+    return instance;
+}
+Buffer& buffer() {
+    auto& instance = buffer_storage();
+    if (!instance) instance = std::make_unique<Buffer>();
+    return *instance;
+}
+void stop_buffer() {
+    // Buffer's destructor signals cancellation, wakes the worker and joins.
+    // Its queue is destroyed only after the worker has stopped.
+    buffer_storage().reset();
+}
 
 
 struct Slot {
@@ -1031,14 +1054,13 @@ double sync_offset() {
     return offset;
 }
 ID3D11ShaderResourceView* render(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
-    const bool on = enabled.load(std::memory_order_relaxed);
     const auto now = PreloadClock::now();
     const int hint = subs::take_hd_preload_hint();
-    if (hint > 0 && hint < 100 && on && preload_enabled()) {
+    if (hint > 0 && hint < 100 && preload_enabled()) {
         hint_movie = hint;
         hint_deadline = now + std::chrono::seconds(5);
     }
-    if (!on || !preload_enabled() || now >= hint_deadline) hint_movie = -1;
+    if (!preload_enabled() || now >= hint_deadline) hint_movie = -1;
     int n = 0; double t = 0;
     if (!subs::movie_clock(n, t) || !std::isfinite(t) || t < 0) {
         if (active >= 0) {
@@ -1063,17 +1085,12 @@ ID3D11ShaderResourceView* render(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
     }
     // Do not let a stale/preempted preload interfere with playback. If the
     // real audio starts late (e.g. loading a state), keep the normal seek path.
-    const bool reuse_preload = warming_movie == n && active < 0 && t <= 0.75 && on;
+    const bool reuse_preload = warming_movie == n && active < 0 && t <= 0.75;
     if (warming_movie >= 0 && !reuse_preload) {
         buffer().request(-1, 0, false);
     }
     warming_movie = -1;
     if (hint_movie == n) hint_movie = -1;
-    if (!on && active < 0) return nullptr;
-    if (!on && active != n) {
-        buffer().request(-1, 0, false); reset_display(); active = -1; previous_clock = -1;
-        return nullptr;
-    }
     const double raw_target = t + sync_offset();
     const double target = raw_target > 0 ? raw_target : 0;
     const bool reset = n != active || (previous_clock >= 0 &&
@@ -1091,8 +1108,6 @@ ID3D11ShaderResourceView* render(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
                   n, t, p ? "yes" : "no", static_cast<unsigned>(depth));
     }
     if (p && (!selected || p->pts >= selected->pts)) selected = std::move(p);
-    // While disabled, keep the current movie/queue warm for A/B comparisons.
-    if (!on) return nullptr;
     const bool missing = !selected || target - selected->pts > max_stale || selected->pts > target + 0.001;
     if (missing) {
         if (!was_missing && !ended) ++underruns;
@@ -1117,6 +1132,27 @@ ID3D11ShaderResourceView* render(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
 // and CPU always use the async implementation when automatically selected.
 enum class Route { Unknown, LegacyD3D11, Async };
 Route route = Route::Unknown;
+void shutdown_reader() {
+    // Never close shared FFmpeg state while the async worker owns it.
+    if (route == Route::Async) stop_buffer();
+    if (route != Route::Unknown) {
+        close_movie();
+        std::vector<uint8_t>().swap(rgba); // release retained CPU capacity
+        reset_display();
+        color_gpu.clear(); // also shaders, constants and deferred context
+    }
+    movie_id = -1;
+    active = warming_movie = hint_movie = -1;
+    previous_clock = -1;
+    hint_deadline = {};
+    color_checks = 0;
+    color_selftest_done = false;
+    gpu_color_validated.store(false, std::memory_order_release);
+    // Preserve driver/decoder failure blacklists for this process.
+    route = Route::Unknown;
+    (void)subs::take_hd_preload_hint();
+    log_write(LOG_MAIN, "HDMovies: disabled; decoder stopped, buffers and GPU resources released");
+}
 bool has_d3d_video(ID3D11Device* device) {
     ID3D11VideoDevice* vd = nullptr;
     if (FAILED(device->QueryInterface(__uuidof(ID3D11VideoDevice), reinterpret_cast<void**>(&vd))) || !vd)
@@ -1126,12 +1162,29 @@ bool has_d3d_video(ID3D11Device* device) {
 }
 } // namespace async_video
 
-void set_enabled(bool value) { legacy_set_enabled(value); }
+bool is_enabled() {
+    return control.load(std::memory_order_acquire) == enabled_bit;
+}
+void set_enabled(bool value) {
+    if (value) {
+        control.fetch_or(enabled_bit, std::memory_order_acq_rel);
+    } else {
+        control.store(shutdown_bit, std::memory_order_release);
+    }
+}
 int width() { return async_video::route == async_video::Route::LegacyD3D11 ? legacy_width() : async_video::display_w; }
 int height() { return async_video::route == async_video::Route::LegacyD3D11 ? legacy_height() : async_video::display_h; }
 ID3D11ShaderResourceView* frame(ID3D11Device* device, ID3D11DeviceContext* context) {
     using namespace async_video;
-    if (!device || !context) return nullptr;
+    // Fast OFF path: one atomic load, no clock, preload, GPU probe or mutex.
+    const unsigned state = control.load(std::memory_order_acquire);
+    if (state & shutdown_bit) {
+        control.fetch_and(~shutdown_bit, std::memory_order_acq_rel);
+        shutdown_reader();
+        // Always show the original image on this transition frame.
+        return nullptr;
+    }
+    if (!(state & enabled_bit) || !device || !context) return nullptr;
     if (route == Route::Unknown) {
         const char* force = std::getenv("GRANDIA3_HD_DECODER");
         const bool explicit_d3d = force && std::strcmp(force, "d3d11") == 0;
@@ -1140,11 +1193,6 @@ ID3D11ShaderResourceView* frame(ID3D11Device* device, ID3D11DeviceContext* conte
         log_write(LOG_MAIN, "HDMovies: route: %s", route == Route::Async ? "async Vulkan/CPU" : "D3D11VA GPU-only");
     }
     if (route == Route::LegacyD3D11) {
-        if (!enabled.load(std::memory_order_relaxed)) {
-            if (movie_id != -1) close_movie();
-            movie_id = -1;
-            return nullptr;
-        }
         auto* result = legacy_frame(device, context);
         if (codec && backend != Backend::D3D11) {
             close_movie(); movie_id = -1;

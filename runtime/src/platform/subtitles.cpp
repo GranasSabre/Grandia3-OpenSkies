@@ -1,5 +1,8 @@
 // Subtitles for voiced cutscenes (see subtitles.h).
 #include "subtitles.h"
+#if defined(GR3_HD_MOVIES)
+#include "hdmovies.h"
+#endif
 #include "platform.h"
 #include "../iop/cdvd.h"
 #include "../memory.h"
@@ -188,7 +191,8 @@ void on_cd_read(u32 lsn, u32 count, u32 iop_addr) {
                 g_rate[m.key] = *(const u32*)(mem::iop_ptr(iop_addr) + 4);
                 for (Region& r : g_regions) r.bytes = 0;   // the movie reuses the track buffers
 #if defined(GR3_HD_MOVIES)
-                hd_preload_hint.store(static_cast<int>(m.key) - 0x1000, std::memory_order_release);
+                if (hdmovies::is_enabled())
+                    hd_preload_hint.store(static_cast<int>(m.key) - 0x1000, std::memory_order_release);
 #endif
                 log_write(LOG_MAIN, "subtitles: movie %02d starts", m.key - 0x1000);
             }
