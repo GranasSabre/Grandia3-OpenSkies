@@ -207,6 +207,19 @@ uint fetch_lv(int l, int u, int v) { return load_lv(l, wrap_u(l, u), wrap_v(l, v
 uint4 lerp8(uint4 a, uint4 b, uint w) { return (a * (256 - w) + b * w) >> 8; }
 // texel at level-0 coordinates (u, v) from mip level l
 uint4 sample_lv(int l, float u, float v, bool lin) {
+    // GR3_MENU_HQ_V02 BEGIN sample
+    // Only the recognized menu batch sets f13.z. Keep the original native alpha
+    // (t2) while using the preserved high-resolution RGB (t0).
+    if (l == 0 && f13.z != 0) {
+        int k = (int)TSCALE;
+        int2 native_p = clamp(int2(floor(float2(u,v))),int2(0,0),int2(511,447));
+        float2 h = float2(u,v)*k - (k-1)*0.5;
+        int2 high_p = clamp(int2(floor(h)),int2(0,0),int2(512*k-1,448*k-1));
+        uint rgb = tex.Load(int3(high_p,0)) & 0xFFFFFFu;
+        uint a = texm1.Load(int3(native_p,0)) & 0xFF000000u;
+        return unpack32(rgb|a);
+    }
+    // GR3_MENU_HQ_V02 END sample
     float sc = (l == 0) ? TSCALE : 1.0 / (float)(1 << l);
     u *= sc;
     v *= sc;

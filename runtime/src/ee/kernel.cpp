@@ -7,6 +7,10 @@ namespace texthook { void font_tick(); }
 #include "../gs/gs.h"
 #include "../iop/iop.h"
 #include "ee_modules.h"
+#ifdef _WIN32
+#include "../platform/coop_context.h"
+#include "../platform/coop_battle_state.h"
+#endif
 #include "../platform/platform.h"
 #include "../hw/ipu.h"
 #include "../hw/gspipe.h"
@@ -20,7 +24,264 @@ namespace texthook { void font_tick(); }
 #include <immintrin.h>
 #include <unordered_map>
 
+#include <cstdio>
+#include <cstring>
+#include <cmath>
+
+// Character menu: the original 528-pixel horizontal slide is eased over 18
+// VBlanks. The original game still computes all panel geometry. Only the two
+// observed callers of field_002C9110 are eligible; other VU0 users are untouched.
+// The C-linkage gr3_mt08_* and gr3_mt19_keep symbols below are retained for
+// compatibility with the already generated EE/VU code.
+extern "C" { int gr3_mt08_active = 0; }
+
+namespace character_menu_transition {
+constexpr float kPanelTravel = 528.f;
+constexpr unsigned kDurationFrames = 18; // approximately 300 ms at 59.94 Hz
+constexpr float kOriginalCoefficient = .3f;
+constexpr u32 kFirstPanelCaller = 0x002C9CA8u;
+constexpr u32 kSecondPanelCaller = 0x002C9CB0u;
+constexpr u32 kQuadSubmitCaller = 0x00175AA4u;
+
+struct PanelMotion {
+    bool active = false;
+    u32 object = 0;
+    unsigned start_frame = 0, last_frame = 0;
+    float start = 0, target = 0, expected = 0;
+};
+static bool enabled = false;
+static unsigned frame = 0;
+static PanelMotion panels[2];
+
+static void reset() {
+    for (auto& panel : panels) panel = PanelMotion{};
+}
+
+static float decode_float(u32 bits) {
+    float value;
+    std::memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static float eased_step(u32 caller, u32 object, u32 current_bits,
+                        u32 target_bits, float delta, float coefficient, float original) {
+    // The caller RA is saved at sp+32 by field_002C9110, not the live RA.
+    const int id = caller == kFirstPanelCaller ? 0 : caller == kSecondPanelCaller ? 1 : -1;
+    if (id < 0) return original;
+    const float current = decode_float(current_bits);
+    const float target = decode_float(target_bits);
+    auto& panel = panels[id];
+    // Validate the original VU calculation before replacing its result.
+    if (!std::isfinite(current) || !std::isfinite(target) || !std::isfinite(delta) ||
+        !std::isfinite(original) || !std::isfinite(coefficient) ||
+        std::fabs(coefficient - kOriginalCoefficient) > .0001f ||
+        std::fabs((target - current) - delta) > .02f ||
+        std::fabs(original - delta * coefficient) > .02f) {
+        panel = PanelMotion{};
+        return original;
+    }
+    if (!enabled) {
+        panel = PanelMotion{};
+        return original;
+    }
+    // Reset on a changed object, target, unexpected position or skipped frames.
+    if (panel.active && (panel.object != object || std::fabs(panel.target - target) > .02f ||
+        std::fabs(panel.expected - current) > .25f || frame - panel.last_frame > 2)) {
+        panel = PanelMotion{};
+    }
+    if (!panel.active && std::fabs(std::fabs(delta) - kPanelTravel) <= 1.5f) {
+        panel.active = true;
+        panel.object = object;
+        panel.start_frame = panel.last_frame = frame;
+        panel.start = panel.expected = current;
+        panel.target = target;
+    }
+    if (!panel.active) return original;
+
+    const unsigned step = std::min(frame - panel.start_frame + 1, kDurationFrames);
+    const float t = step / (float)kDurationFrames;
+    const float progress = t * t * (3.f - 2.f * t); // smoothstep
+    const float desired = step == kDurationFrames ? panel.target :
+        panel.start + (panel.target - panel.start) * progress;
+    panel.expected = desired;
+    panel.last_frame = frame;
+    if (step == kDurationFrames) panel.active = false;
+    return desired - current;
+}
+
+static void tick() {
+    ++frame;
+    // Keep the original animation in 4:3 and without the widescreen HUD fix.
+    const bool smooth = platform::config().widescreen_hack && platform::config().hud_fix &&
+                        platform::hud_factor() > 0.0f && platform::hud_factor() < 1.0f;
+    if (smooth != enabled) {
+        reset();
+        enabled = smooth;
+    }
+    gr3_mt08_active = enabled ? 1 : 0;
+}
+
+// The original EE quad reject uses the 4:3 boundary. Keep only the measured
+// character-menu quads that are still visible after widescreen HUD scaling.
+// These signatures are in original EE pixels, not output-resolution pixels.
+struct QuadSignature { float x, y, w, h; };
+
+template <size_t N>
+static bool matches_quad(const QuadSignature (&signatures)[N], float x, float y,
+                         float width, float height) {
+    for (const auto& rect : signatures) {
+        if (std::fabs(x - rect.x) < .25f && std::fabs(y - rect.y) < .10f &&
+            std::fabs(width - rect.w) < .10f && std::fabs(height - rect.h) < .10f)
+            return true;
+    }
+    return false;
+}
+
+static int keep_visible_quad(unsigned caller, unsigned type, unsigned n,
+                              float minx, float maxx, float miny, float maxy) {
+    if (!enabled || caller != kQuadSubmitCaller || type != 4 || n != 4)
+        return 0;
+    if (!platform::config().widescreen_hack || !platform::config().hud_fix)
+        return 0;
+    const auto& first = panels[0];
+    const auto& second = panels[1];
+    if (!first.active || !second.active || !first.object || !second.object ||
+        frame - first.last_frame > 1 || frame - second.last_frame > 1 ||
+        std::fabs(std::fabs(first.expected-second.expected)-kPanelTravel) > .25f)
+        return 0;
+    const float left = std::min(first.expected,second.expected);
+    if (!(left < 0.f && left > -kPanelTravel)) return 0;
+    // Help text and the character-name glyphs (including their shadows).
+    const bool help = miny >= 354.f && maxy <= 422.f && maxy > miny && maxy-miny <= 32.f;
+    const float w = maxx-minx, h = maxy-miny;
+    const bool name_main = std::fabs(w-16.f)<.10f && std::fabs(h-16.f)<.10f &&
+                           std::fabs(miny-48.f)<.10f && std::fabs(maxy-64.f)<.10f;
+    const bool name_shadow = std::fabs(w-21.28f)<.10f && std::fabs(h-21.28f)<.10f &&
+                             std::fabs(miny-46.36f)<.10f && std::fabs(maxy-67.64f)<.10f;
+    // Restrict to the upper moving panel in its original local coordinates.
+    const bool name = (name_main || name_shadow) && minx-left>=8.f && maxx-left<=252.f;
+    // The 64x70 portrait and its 8-pixel-offset shadow.
+    // Resting local X is 19 for the portrait and 27 for the shadow.
+    const float local_x = minx-left;
+    const bool portrait = std::fabs(w-64.f)<.10f && std::fabs(h-70.f)<.10f &&
+                          std::fabs(miny-65.f)<.10f && std::fabs(maxy-135.f)<.10f &&
+                          (std::fabs(local_x-19.f)<.25f || std::fabs(local_x-27.f)<.25f);
+    // Frame corners, vertical edges and shadows.
+    // Coordinates are local to the moving panel, in original EE pixels.
+    static constexpr QuadSignature frame_parts[] = { // local x, y, width, height
+        // Character portrait frame.
+        {16.f,44.f,15.f,15.f},
+        {241.f,44.f,15.f,15.f},
+        {16.f,125.f,15.f,15.f},
+        {241.f,125.f,15.f,15.f},
+        {16.f,59.f,5.f,66.f},
+        {251.f,59.f,5.f,66.f},
+        {245.f,48.f,15.f,15.f},
+        {20.f,129.f,15.f,15.f},
+        {245.f,129.f,15.f,15.f},
+        {255.f,63.f,5.f,66.f},
+        // Help frame.
+        {16.f,348.f,15.f,15.f},
+        {479.f,348.f,15.f,15.f},
+        {16.f,413.f,15.f,15.f},
+        {479.f,413.f,15.f,15.f},
+        {16.f,363.f,5.f,50.f},
+        {489.f,363.f,5.f,50.f},
+        {483.f,352.f,15.f,15.f},
+        {20.f,417.f,15.f,15.f},
+        {483.f,417.f,15.f,15.f},
+        {493.f,367.f,5.f,50.f},
+        // Spell list frame.
+        {154.f,96.f,15.f,15.f},
+        {479.f,96.f,15.f,15.f},
+        {154.f,337.f,15.f,15.f},
+        {479.f,337.f,15.f,15.f},
+        {154.f,111.f,5.f,226.f},
+        {489.f,111.f,5.f,226.f},
+        {483.f,100.f,15.f,15.f},
+        {158.f,341.f,15.f,15.f},
+        {483.f,341.f,15.f,15.f},
+        {493.f,115.f,5.f,226.f},
+        // Panel fills, horizontal rails and list separators.
+        {20.f,48.f,232.f,88.f},
+        {158.f,100.f,332.f,248.f},
+        {20.f,352.f,470.f,72.f},
+        {31.f,44.f,210.f,7.f},
+        {31.f,133.f,210.f,7.f},
+        {35.f,137.f,210.f,7.f},
+        {169.f,96.f,310.f,7.f},
+        {169.f,345.f,310.f,7.f},
+        {173.f,349.f,310.f,7.f},
+        {31.f,348.f,448.f,7.f},
+        {31.f,421.f,448.f,7.f},
+        {35.f,425.f,448.f,7.f},
+        {170.f,122.f,308.f,3.f},
+        {170.f,146.f,308.f,3.f},
+        {170.f,170.f,308.f,3.f},
+        {170.f,194.f,308.f,3.f},
+        {170.f,218.f,308.f,3.f},
+        {170.f,242.f,308.f,3.f},
+        {170.f,266.f,308.f,3.f},
+        {170.f,290.f,308.f,3.f},
+        {170.f,314.f,308.f,3.f},
+        {170.f,338.f,308.f,3.f},
+    };
+    const bool frame_part = matches_quad(frame_parts, local_x, miny, w, h);
+    // MP-area quads at original panel-local positions.
+    static constexpr QuadSignature mp_parts[] = { // local x, y, width, height
+        {90.f,70.f,26.f,12.f},
+        {133.f,69.f,17.f,14.f},
+        {147.f,69.f,17.f,14.f},
+        {161.f,69.f,17.f,14.f},
+        {176.f,71.f,12.f,10.f},
+        {200.f,69.f,17.f,14.f},
+    };
+    const bool mp = matches_quad(mp_parts, local_x, miny, w, h);
+    // The three 67x18 help labels, not the glyph atlas.
+    const bool help_label = std::fabs(local_x-32.f)<.25f &&
+        std::fabs(w-67.f)<.10f && std::fabs(h-18.f)<.10f &&
+        (std::fabs(miny-360.f)<.10f || std::fabs(miny-380.f)<.10f ||
+         std::fabs(miny-400.f)<.10f);
+    // Help title sprite.
+    const bool help_title = std::fabs(local_x-30.f)<.25f &&
+        std::fabs(miny-343.f)<.10f && std::fabs(w-43.f)<.10f &&
+        std::fabs(h-12.f)<.10f;
+    // First spell-row glyphs, shadows, icon and cost.
+    // The original moving list window is [158,490), y=102..346.
+    const bool spell_glyph = local_x>=158.f && maxx-left<=400.f &&
+        ((std::fabs(miny-108.f)<.10f && std::fabs(w-16.f)<.10f && std::fabs(h-16.f)<.10f) ||
+         (std::fabs(miny-106.36f)<.10f && std::fabs(w-21.28f)<.10f && std::fabs(h-21.28f)<.10f));
+    const bool spell_icon = std::fabs(local_x-408.f)<.25f &&
+        std::fabs(miny-103.f)<.10f && std::fabs(w-21.f)<.10f && std::fabs(h-21.f)<.10f;
+    const bool spell_cost = (std::fabs(local_x-430.f)<.25f || std::fabs(local_x-444.f)<.25f) &&
+        std::fabs(miny-109.f)<.10f && std::fabs(w-17.f)<.10f && std::fabs(h-14.f)<.10f;
+    const bool spell_unit = std::fabs(local_x-458.f)<.25f &&
+        std::fabs(miny-113.f)<.10f && std::fabs(w-26.f)<.10f && std::fabs(h-12.f)<.10f;
+    const bool known_quad = (w <= 32.f && (help || name)) || portrait || frame_part || mp ||
+        help_label || help_title || spell_glyph || spell_icon || spell_cost || spell_unit;
+    if (!(maxx < 0.f && maxx > minx && known_quad)) return 0;
+    const float hf = platform::hud_factor();
+    if (!(hf > 0.f && hf < 1.f)) return 0;
+    // x_screen=256+(x-256)*hf. Keep only quads reaching the real screen.
+    return 256.f + (maxx-256.f)*hf > 0.f;
+}
+} // namespace character_menu_transition
+
+extern "C" float gr3_mt08_step(u32 caller, u32 object, u32 current_bits,
+                               u32 target_bits, float delta, float coefficient, float original) {
+    return character_menu_transition::eased_step(caller, object, current_bits,
+                                                 target_bits, delta, coefficient, original);
+}
+
+extern "C" int gr3_mt19_keep(unsigned caller, unsigned type, unsigned n,
+                             float minx, float maxx, float miny, float maxy) {
+    return character_menu_transition::keep_visible_quad(caller, type, n, minx, maxx, miny, maxy);
+}
+
 extern "C" volatile int g_ee_irq_pending = 0;
+
+// GR3_DIALOGUE60_FIX_V01
+bool g_gr3_dialogue_fix = true;
 
 namespace kernel {
 
@@ -59,10 +320,14 @@ void note_game_rate(int r) {
     if (r > 0 && r <= 60) g_fr_game_rate = (u8)r;
 }
 int native_frame_rate() { return g_fr_forced && g_fr_game_rate && g_fr_game_rate != 60 ? g_fr_game_rate : 0; }
+extern "C" int gr3_dialogue_timer_fix_active(void) {
+    return ::g_gr3_dialogue_fix && mem::ram && native_frame_rate() == 30
+        && mem::ram[0x1EBAD8] == 60;
+}
 bool g_test_force60_all = false;  // --force60-all: test, 60 also in cutscenes and without fallback
 int g_test_step_mode = -1;  // --step-mode=N: test, forces the frame step mode byte
 float g_test_time_scale = 0;  // --time-scale=F: test, forces the time scale float
-static void frame_rate_option() {
+static void frame_rate_option(bool accelerated) {
     u8& game_rate = g_fr_game_rate;
     bool& forced = g_fr_forced;
     u8& rate = mem::ram[0x1EBAD8];     // FrameRate
@@ -81,6 +346,27 @@ static void frame_rate_option() {
     static int win_vb = 0, bad = 0, good = 0;
     static u64 win_flips = 0, win_ipu = 0, win_sect = 0;
     static double hold_until = 0, hold_len = 10;
+    // GR3_FASTFORWARD_FIX_V02: measure only normal-speed gameplay.
+    // Accelerated gameplay uses the game's own rate, not forced 60 FPS.
+    // Preserve a legitimate pre-existing performance hold across acceleration.
+    static bool was_accelerated = false;
+    static double acceleration_start = 0;
+    if (accelerated != was_accelerated) {
+        if (accelerated) {
+            acceleration_start = g_emu_time;
+        } else if (hold_until > acceleration_start && g_emu_time >= acceleration_start) {
+            hold_until += g_emu_time - acceleration_start;
+        }
+        win_vb = 0;
+        bad = -2;
+        good = 0;
+        win_flips = gs::flip_count();
+        win_ipu = ipu::command_count();
+        win_sect = ::cdvd::sectors_read();
+        was_accelerated = accelerated;
+        log_write(LOG_KERNEL, "60 fps watchdog: %s", accelerated ? "suspended (native rate, accelerated time)" : "resumed (fresh samples, existing hold preserved)");
+    }
+    if (accelerated) force = false;
     if (force && forced && rate == 60) {
         if (++win_vb >= 60) {
             u64 f = gs::flip_count(), ic = ipu::command_count(), sc = ::cdvd::sectors_read();
@@ -343,9 +629,302 @@ static void dispatch_log_tick() {
     g_dhist.clear();
 }
 
+
+// COOP_CONTEXT_TRACE_V020: diagnostic only. The window thread publishes a label;
+// the EE thread owns all samples and file I/O. No filtering of controller input.
+static std::atomic<int> g_coop_trace_requested{0};
+static int g_coop_trace_active = 0;
+static unsigned g_coop_trace_frames = 0;
+static std::unordered_map<u32, u32> g_coop_trace_hist;
+static FILE* g_coop_trace_file = nullptr;
+static constexpr const char* g_coop_trace_labels[] = {
+    "off", "title", "field_idle", "field_move", "field_menu", "inventory",
+    "dialogue", "battle", "field_return"
+};
+
+void coop_trace_advance() {
+    // Only the Win32 window thread advances the requested label.
+    const int next = (g_coop_trace_requested.load(std::memory_order_relaxed) + 1) % 9;
+    g_coop_trace_requested.store(next, std::memory_order_release);
+    log_write(LOG_KERNEL, "co-op context trace: %s (%d/8)", g_coop_trace_labels[next], next);
+}
+
+static void coop_trace_tick() {
+    const int requested = g_coop_trace_requested.load(std::memory_order_acquire);
+    if (requested != g_coop_trace_active) {
+        // Never mix samples straddling a marker; throw away the partial interval.
+        g_coop_trace_hist.clear();
+        g_coop_trace_frames = 0;
+        if (requested == 0) {
+            if (g_coop_trace_file) {
+                fprintf(g_coop_trace_file, "# stopped\n");
+                fclose(g_coop_trace_file);
+                g_coop_trace_file = nullptr;
+            }
+        } else if (g_coop_trace_active == 0) {
+            g_coop_trace_file = fopen("coop_context_trace.txt", "w");
+            if (!g_coop_trace_file) {
+                log_write(LOG_KERNEL, "co-op context trace: unable to open output file");
+            } else {
+                fprintf(g_coop_trace_file, "# phase emu_seconds battle movie flight cinema address:count...\n");
+            }
+        }
+        g_coop_trace_active = requested;
+        if (g_coop_trace_file) {
+            fprintf(g_coop_trace_file, "# marker %s %.3f\n", g_coop_trace_labels[requested], g_emu_time);
+            fflush(g_coop_trace_file);
+        }
+        return;
+    }
+    if (!g_coop_trace_active || !g_coop_trace_file) return;
+    if (++g_coop_trace_frames < 30) return;
+    g_coop_trace_frames = 0;
+    fprintf(g_coop_trace_file, "%s %.3f %d %d %d %d", g_coop_trace_labels[g_coop_trace_active],
+            g_emu_time, int(battle_running()), int(movie_running()), int(flight_running()), int(g_cinema != 0));
+    for (const auto& kv : g_coop_trace_hist)
+        fprintf(g_coop_trace_file, " %08x:%u", kv.first, kv.second);
+    fprintf(g_coop_trace_file, "\n");
+    fflush(g_coop_trace_file);
+    g_coop_trace_hist.clear();
+}
+
+
+// COOP_EXPLORATION_V022: EE thread owns the detector, publishes only its result.
+#ifdef _WIN32
+static coop_context::Detector g_coop_context;
+static bool g_coop_context_active = false;
+static std::atomic<bool> g_coop_field{false};
+
+bool coop_exploration_detected() { return g_coop_field.load(std::memory_order_acquire); }
+
+static void coop_context_publish(bool field) {
+    if (g_coop_field.exchange(field, std::memory_order_acq_rel) != field)
+        log_write(LOG_KERNEL, "co-op context: %s", field ? "exploration" : "shared/unknown");
+}
+
+static void coop_context_observe(u32 addr) {
+    if (!g_coop_context_active) return;
+    const bool was_field = g_coop_context.field();
+    g_coop_context.observe(addr);
+    if (was_field && !g_coop_context.field()) coop_context_publish(false);
+}
+
+// COOP_EXPLORATION_V023 / COOP_EXPLORATION_V024: report independent evidence and last blocker.
+static void coop_context_tick() {
+    static u32 last_map = 0;
+    static double last_time = -1;
+    static unsigned report_frames = 60;
+    static unsigned map_resets = 0;
+    static int last_mode = -1;
+    const u32 map = cdvd::map_loads();
+    const bool changed = map != last_map || g_emu_time < last_time;
+    last_map = map;
+    last_time = g_emu_time;
+    const bool enabled = platform::coop_enabled(platform::coop_mode());
+    const bool host_only = platform::coop_host_only();
+    const bool battle = battle_running();
+    const bool movie = movie_running();
+    const bool flight = flight_running();
+    const bool cinema = g_cinema != 0;
+    const bool pending = ss::pending();
+    const bool eligible = enabled && !changed && !battle && !movie &&
+                          !flight && !cinema && !pending;
+    if (changed) ++map_resets;
+    if (!eligible || !g_coop_context_active) g_coop_context.reset();
+    g_coop_context_active = eligible;
+    const bool field = g_coop_context.tick(eligible);
+    coop_context_publish(field);
+
+    // A heartbeat also records why exploration is NOT detected. No hotkey needed.
+    // LOG_KERNEL is the same log category as the successful F2 trace.
+    const int mode = int(enabled) | (int(host_only) << 1);
+    if (report_frames < 60) ++report_frames;
+    if (mode != last_mode || (mode != 0 && report_frames >= 60)) {
+        last_mode = mode;
+        report_frames = 0;
+        u32 load = 0;
+        memcpy(&load, &mem::ram[0x21ED88], 4);
+        const bool header = load == 0x21ED80 &&
+            memcmp(&mem::ram[0x21ED80], "MWo3", 4) == 0;
+        log_write(LOG_KERNEL,
+            "co-op context diag: enabled=%d host_only=%d eligible=%d header=%d load=%08X "
+            "battle=%d movie=%d flight=%d cinema=%d pending=%d map=%u resets=%u "
+            "seen=0x%X blocked=%u last_blocker=%08X field=%d restricted=%d",
+            int(enabled), int(host_only), int(eligible), int(header), load,
+            int(battle), int(movie), int(flight), int(cinema), int(pending), map, map_resets,
+            g_coop_context.seen(), g_coop_context.blocked(), g_coop_context.last_blocker(), int(field), int(enabled && host_only && field));
+        map_resets = 0;
+    }
+}
+#endif
+
+
+#ifdef _WIN32
+// COOP_BATTLE_PROBE_V030: opt-in, read-only guest diagnostic.
+// The window thread only requests captures. All guest reads and I/O run on EE.
+static std::atomic<bool> g_coop_battle_request{false};
+static unsigned g_coop_battle_capture = 0;
+static unsigned g_coop_battle_frames = 0;
+static FILE* g_coop_battle_log = nullptr;
+static constexpr unsigned g_coop_battle_max_captures = 8;
+static constexpr unsigned g_coop_battle_max_calls = 1024;
+struct CoopBattleCallSample {
+    u32 count = 0;
+    unsigned n = 0;
+    u32 regs[3][10] = {};
+};
+static std::unordered_map<u64, CoopBattleCallSample> g_coop_battle_calls;
+static unsigned g_coop_battle_dropped = 0;
+
+void coop_battle_probe_request() {
+    g_coop_battle_request.store(true, std::memory_order_release);
+}
+
+static void coop_battle_probe_observe(u32 addr) {
+    if (!g_coop_battle_frames) return;
+    // Battle overlay and possible common routines invoked from that overlay.
+    EEContext* c = current_ctx();
+    if (!c) return;
+    const u32 ra = c->r[31].uw[0] & 0x1FFFFFFFu;
+    const auto in_overlay = [](u32 a) { return a >= 0x002F7180u && a < 0x00400000u; };
+    if (!in_overlay(addr) && !in_overlay(ra)) return;
+    const u64 key = (u64(addr) << 32) | ra;
+    auto it = g_coop_battle_calls.find(key);
+    if (it == g_coop_battle_calls.end()) {
+        if (g_coop_battle_calls.size() >= g_coop_battle_max_calls) {
+            ++g_coop_battle_dropped; return;
+        }
+        it = g_coop_battle_calls.emplace(key, CoopBattleCallSample{}).first;
+    }
+    auto& e = it->second;
+    ++e.count;
+    // Keep at most three distinct a0/a1 pairs per target and caller.
+    // Registers are diagnostic observations, not yet identified actor IDs.
+    if (e.n >= 3) return;
+    const u32 a0 = c->r[4].uw[0], a1 = c->r[5].uw[0];
+    for (unsigned i = 0; i < e.n; ++i)
+        if (e.regs[i][0] == a0 && e.regs[i][1] == a1) return;
+    u32* r = e.regs[e.n++];
+    for (unsigned i = 0; i < 4; ++i) r[i] = c->r[4+i].uw[0];
+    for (unsigned i = 0; i < 4; ++i) r[4+i] = c->r[16+i].uw[0];
+    r[8] = c->cur_func;
+    r[9] = c->r[29].uw[0];
+}
+
+static void coop_battle_probe_tick() {
+    if (g_coop_battle_frames && --g_coop_battle_frames == 0) {
+        if (g_coop_battle_log) {
+            fprintf(g_coop_battle_log, "# calls capture=%u end=%.3f keys=%zu dropped=%u\n",
+                    g_coop_battle_capture, g_emu_time, g_coop_battle_calls.size(), g_coop_battle_dropped);
+            for (const auto& kv : g_coop_battle_calls) {
+                const auto& e = kv.second;
+                fprintf(g_coop_battle_log, "%08x %08x %u", u32(kv.first >> 32), u32(kv.first), e.count);
+                for (unsigned i = 0; i < e.n; ++i) {
+                    fprintf(g_coop_battle_log, " |");
+                    for (u32 v : e.regs[i]) fprintf(g_coop_battle_log, " %08x", v);
+                }
+                fputc('\n', g_coop_battle_log);
+            }
+            fflush(g_coop_battle_log);
+        }
+        g_coop_battle_calls.clear();
+        log_write(LOG_KERNEL, "co-op battle probe: capture %u complete", g_coop_battle_capture);
+        if (g_coop_battle_capture >= g_coop_battle_max_captures && g_coop_battle_log) {
+            fclose(g_coop_battle_log); g_coop_battle_log = nullptr;
+        }
+    }
+    if (!g_coop_battle_request.exchange(false, std::memory_order_acq_rel)) return;
+    if (g_coop_battle_frames) {
+        log_write(LOG_KERNEL, "co-op battle probe: busy; press Shift+F2 again after one second");
+        return;
+    }
+    if (g_coop_battle_capture >= g_coop_battle_max_captures) {
+        log_write(LOG_KERNEL, "co-op battle probe: eight captures reached; restart for a new session");
+        return;
+    }
+    if (!g_coop_battle_log) {
+        g_coop_battle_log = fopen("coop_battle_probe.txt", "w");
+        if (!g_coop_battle_log) {
+            log_write(LOG_KERNEL, "co-op battle probe: cannot open coop_battle_probe.txt"); return;
+        }
+        fprintf(g_coop_battle_log, "# raw PS2 EE RAM, 32 MiB per file; offset = physical guest address\n"
+                "# calls: target return_address count | a0 a1 a2 a3 s0 s1 s2 s3 cur_func sp\n");
+        fflush(g_coop_battle_log);
+    }
+    if (!mem::ram) return;
+    const unsigned id = g_coop_battle_capture + 1;
+    char path[64];
+    snprintf(path, sizeof(path), "coop_battle_probe_%02u.bin", id);
+    FILE* f = fopen(path, "wb");
+    if (!f) {
+        log_write(LOG_KERNEL, "co-op battle probe: cannot write %s", path); return;
+    }
+    const size_t written = fwrite(mem::ram, 1, mem::RAM_SIZE, f);
+    const int close_result = fclose(f);
+    if (written != mem::RAM_SIZE || close_result != 0) {
+        remove(path);
+        log_write(LOG_KERNEL, "co-op battle probe: incomplete RAM capture %s", path); return;
+    }
+    g_coop_battle_capture = id;
+    fprintf(g_coop_battle_log, "# capture %u time=%.3f battle=%d movie=%d flight=%d cinema=%d file=%s bytes=%zu\n",
+            id, g_emu_time, int(battle_running()), int(movie_running()), int(flight_running()), int(g_cinema != 0), path, written);
+    fflush(g_coop_battle_log);
+    g_coop_battle_calls.clear();
+    g_coop_battle_dropped = 0;
+    g_coop_battle_frames = 30;
+    log_write(LOG_KERNEL, "co-op battle probe: capture %u saved (%s), keep context for 1 second", id, path);
+}
+#endif
+
+
+#ifdef _WIN32
+// COOP_BATTLE_OBSERVER_V031: no input filtering, no RAM dump, no allocations.
+static void coop_battle_observer_tick() {
+    static coop_battle::State prev;
+    const bool eligible = platform::coop_enabled(platform::coop_mode()) &&
+        battle_running() && !movie_running() && !flight_running() && !ss::pending();
+    const auto s = coop_battle::inspect(mem::ram, mem::RAM_SIZE, eligible);
+    // COOP_BATTLE_ASSIGNMENT_V032: publish only confirmed unique character tags.
+    std::uint64_t roster = 0;
+    for (unsigned i=0; i<coop_battle::party_slots; ++i)
+        roster |= std::uint64_t(s.party[i].tag & 0xFFFFu) << (16*i);
+    unsigned tag = s.phase==2 && s.slot>=0 ? s.party[s.slot].tag : 0;
+    if (tag) {
+        unsigned matches = 0;
+        for (const auto& member : s.party) if (member.tag==tag) ++matches;
+        if (matches!=1) tag=0;
+    }
+    platform::coop_publish_battle(tag, roster);
+    for (unsigned i = 0; i < coop_battle::party_slots; ++i) {
+        const auto& p = s.party[i];
+        const auto& old = prev.party[i];
+        if (p.tag != old.tag || p.record != old.record || p.model_candidate != old.model_candidate || p.extra != old.extra) {
+            log_write(LOG_KERNEL, "co-op battle party: slot=%u record=%08X tag=%04X data4=%08X data8=%08X",
+                i+1, p.record, p.tag, p.model_candidate, p.extra);
+        }
+    }
+    if (s.phase != prev.phase || s.slot != prev.slot ||
+        (s.slot >= 0 && s.party[s.slot].tag != prev.party[s.slot].tag)) {
+        if (s.phase == 2) {
+            log_write(LOG_KERNEL, "co-op battle state: command slot=%d actor=%08X tag=%04X record=%08X",
+                s.slot+1, s.actor, s.party[s.slot].tag, s.party[s.slot].record);
+        } else {
+            const char* label = s.phase==0 ? "outside/disabled" : s.phase==3 ? "unknown layout" : "no confirmed command";
+            log_write(LOG_KERNEL, "co-op battle state: %s actor=%08X handler=%08X", label, s.actor, s.handler);
+        }
+    }
+    prev = s;
+}
+#endif
+
 EEFunc lookup_func(u32 addr) {
     addr &= 0x1FFFFFFF;
     if (g_dispatch_log) g_dhist[addr]++;
+#ifdef _WIN32
+    coop_context_observe(addr);
+    coop_battle_probe_observe(addr);
+#endif
+    if (g_coop_trace_active && g_coop_trace_file) g_coop_trace_hist[addr]++;
     if (addr >= g_main_base && addr < g_main_end) {
         EEFunc f = g_main_flat[(addr - g_main_base) >> 2];
         if (f) return f;
@@ -736,13 +1315,23 @@ static void update_time() {
         // runs as fast as the emulation can (nothing is drawn or mixed meanwhile)
         static int limit = 1;
         int now_limit = platform::skip_active() ? 2 : platform::fast_forward() ? 0 : platform::config().frame_limit;
-        if (now_limit != limit) {
+        // GR3_FASTFORWARD_CINEMA_V03_BEGIN
+        // Keep normal gameplay at x4; limit scripted 3D cinematics to a
+        // sustainable test speed. Explicit cutscene skip remains unchanged.
+        constexpr double cinema_speed = 2.0;
+        const double now_speed = now_limit == 2 ? 100.0 : now_limit ? 1.0 :
+            (g_cinema != 0 ? cinema_speed : 4.0);
+        // Rebase even if Tab is held when entering/leaving a cinematic.
+        if (now_limit != limit || now_speed != g_speed) {
             limit = now_limit;
             double h = host_time_sec();
-            g_speed = limit == 2 ? 100.0 : limit ? 1.0 : 4.0;
+            g_speed = now_speed;
             g_time_base = h - g_emu_time / g_speed;
-            log_write(LOG_KERNEL, "game speed x%.0f (%s)", g_speed, limit == 2 ? "cutscene skip" : limit ? "normal" : "fast forward");
+            log_write(LOG_KERNEL, "game speed x%.0f (%s)", g_speed,
+                      limit == 2 ? "cutscene skip" : limit ? "normal" :
+                      (g_cinema != 0 ? "fast forward, cinematic cap" : "fast forward"));
         }
+        // GR3_FASTFORWARD_CINEMA_V03_END
     }
     double host = host_time_sec() - g_time_base;
     double t = host * g_speed;
@@ -785,6 +1374,10 @@ static void update_time() {
             if (v != last_mstate && nlog < 200) { nlog++; log_write(LOG_KERNEL, "movie state %u -> %u", last_mstate, v); }
             last_mstate = v;
         }
+        coop_trace_tick();
+#ifdef _WIN32
+        coop_battle_probe_tick();
+#endif
         if (g_dispatch_log) {
             static int n = 0;
             if (++n % 30 == 0) dispatch_log_tick();
@@ -823,7 +1416,12 @@ static void update_time() {
         if (resume_test_due() || ss::pending()) g_safe_due = true;
         if (g_preview_vblanks.load(std::memory_order_relaxed) > 0) g_preview_vblanks.fetch_sub(1);
         gs::on_vblank_start();
-        frame_rate_option();
+        frame_rate_option(g_speed != 1.0);
+        character_menu_transition::tick();
+#ifdef _WIN32
+        coop_context_tick();
+        coop_battle_observer_tick();
+#endif
         field_options();
         autosave_tick();
         ::texthook::font_tick();
@@ -1980,3 +2578,4 @@ double watch_mem_parse(const char* s) {
     kernel::g_watch_mem_at = sec;
     return sec;
 }
+// GR3_DIALOGUE60_CLEAN

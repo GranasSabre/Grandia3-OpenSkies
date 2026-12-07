@@ -67,6 +67,141 @@ static const Extra EXTRA_ES[] = {
 static const Extra* g_extra = EXTRA;
 static size_t g_nextra = sizeof(EXTRA) / sizeof(EXTRA[0]);
 
+// GR3_VENDOR_GLYPH_FIX_V02
+// 0xAB/0xAC are the original fullwidth plus/minus, not unused kana.
+// Keep the on-disk translation ABI. Assign physical slots using the active
+// language's actual UTF-8 and legacy binary translations on every restart.
+static int g_vendor_slots[26];
+static bool g_vendor_ready = false;
+
+static bool vendor_unhex(const std::string& str, std::vector<u8>& bytes) {
+    auto nibble = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    if (str.empty() || (str.size() & 1)) return false;
+    bytes.clear();
+    for (size_t i = 0; i < str.size(); i += 2) {
+        int a = nibble(str[i]), b = nibble(str[i + 1]);
+        if (a < 0 || b < 0) return false;
+        bytes.push_back((u8)((a << 4) | b));
+    }
+    return true;
+}
+
+// Same byte grammar as tools/btl_text.py. Do not interpret command arguments
+// as text bytes, including the 16-bit name argument after command 0x0016.
+static bool vendor_scan_bytes(const std::vector<u8>& data, bool battle, bool used[26]) {
+    for (size_t i = 0; i < data.size();) {
+        const u8 b = data[i];
+        if (battle && b < 0x20) {
+            if (i + 1 >= data.size()) return false;
+            const size_t n = b == 0x16 && data[i + 1] == 0 ? 4 : 2;
+            if (data.size() - i < n) return false;
+            i += n;
+        } else {
+            if (b >= 0xB8 && b <= 0xD1) used[b - 0xB8] = true;
+            ++i;
+        }
+    }
+    return true;
+}
+
+static bool vendor_scan_file(const std::string& path, int kind,
+                             const Extra* letters, bool used[26]) {
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return true; // optional file, same behavior as the translation loaders
+    char line[4096];
+    bool ok = true;
+    while (ok && fgets(line, sizeof line, f)) {
+        std::string row(line);
+        // Reject lines that would be split by the original loaders too.
+        if (row.size() == sizeof(line) - 1 && row.back() != '\n' && !feof(f)) { ok = false; break; }
+        while (!row.empty() && (row.back() == '\r' || row.back() == '\n')) row.pop_back();
+        if (row.empty() || row[0] == '#') continue;
+        size_t tab = row.rfind('\t');
+        if (tab == std::string::npos) { ok = false; break; }
+        std::string body = row.substr(tab + 1);
+        if (kind == 2) { // radio: original hex TAB translated hex
+            std::vector<u8> original, translated;
+            if (!vendor_unhex(row.substr(0, tab), original) || !vendor_unhex(body, translated)
+                || original.size() != translated.size()) { ok = false; break; }
+            // Legacy files cannot distinguish an original +/- byte from an
+            // accent occupying that same code. Do not guess in custom files.
+            for (u8 b : original) if (b == 0xCB || b == 0xCC) ok = false;
+            if (!vendor_scan_bytes(translated, false, used)) ok = false;
+        } else if (kind == 1 && row[0] == 'k' && row.size() > 1 && row[1] == '\t') {
+            // The checked-in battle files have one complete raw hex block per
+            // k entry. Reject mixed/custom forms rather than double-remap.
+            std::vector<u8> data;
+            if (body.size() < 4 || body.front() != '{' || body.back() != '}' ||
+                !vendor_unhex(body.substr(1, body.size() - 2), data) ||
+                !vendor_scan_bytes(data, true, used)) { ok = false; break; }
+        } else {
+            for (int i = 0; i < 26; ++i)
+                if (body.find(letters[i].utf8) != std::string::npos) used[i] = true;
+        }
+    }
+    if (ferror(f)) ok = false;
+    fclose(f);
+    return ok;
+}
+
+static void prepare_vendor_glyphs() {
+    if (g_vendor_ready) return;
+    g_vendor_ready = true;
+    for (int i = 0; i < 26; ++i) g_vendor_slots[i] = i;
+    const std::string lang = platform::config().language;
+    if (lang != "fr" && lang != "de" && lang != "es") return;
+    const Extra* letters = lang == "es" ? EXTRA_ES : EXTRA;
+    bool used[26] = {};
+    const std::string base = exe_dir() + "\\lang\\" + lang;
+    if (!vendor_scan_file(base + ".tsv", 0, letters, used) ||
+        !vendor_scan_file(base + "_sys.tsv", 1, letters, used) ||
+        !vendor_scan_file(base + "_btl.tsv", 1, letters, used) ||
+        !vendor_scan_file(base + "_radio.tsv", 2, letters, used)) {
+        log_write(LOG_MAIN, "vendor glyph fix: unsupported translation format (%s); original mapping kept", lang.c_str());
+        return;
+    }
+    // Candidate slots are kana in the original FIELD_SJIS list. Never use
+    // index 0: the existing font reload detector uses it as its sentinel.
+    // Never use other original symbol slots (17..25).
+    static const int candidates[] = {3,4,5,6,9,8,7,10,11,12,13,14,15,16,2,1};
+    int plan[26];
+    for (int i = 0; i < 26; ++i) plan[i] = i;
+    for (int i : {19, 20}) {
+        plan[i] = -1; // do not overwrite original sign
+        if (!used[i]) continue;
+        int slot = -1;
+        for (int c : candidates) if (!used[c] && plan[c] == c) { slot = c; break; }
+        if (slot < 0) {
+            log_write(LOG_MAIN, "vendor glyph fix: no free kana slot (%s); original mapping kept", lang.c_str());
+            return;
+        }
+        plan[slot] = -1; // that accent is absent from the installed translations
+        plan[i] = slot;
+    }
+    for (int i = 0; i < 26; ++i) g_vendor_slots[i] = plan[i];
+    log_write(LOG_MAIN, "vendor glyph fix: %s, plus/minus preserved, legacy CB/CC -> slots %d/%d",
+              lang.c_str(), plan[19], plan[20]);
+}
+
+int vendor_glyph_index(int index) {
+    prepare_vendor_glyphs();
+    return index >= 0 && index < 26 ? g_vendor_slots[index] : index;
+}
+
+// A non-mapped accent cannot occur in a successfully scanned translation.
+// Warn explicitly if files changed while the game was loading.
+char vendor_glyph_fallback(int index) {
+    const Extra* letters = platform::config().language == "es" ? EXTRA_ES : EXTRA;
+    log_write(LOG_MAIN, "vendor glyph fix: unexpected unmapped accent index %d; restart after changing translations", index);
+    return index >= 0 && index < 26 && letters[index].base ? letters[index].base : '?';
+}
+
+
 // French accent templates: columns cx-2..cx+3 (cx = left of the two centre columns), '#' = ink
 static const char* accent_tpl(char accent, int kind, int row) {
     static const char* LOW[5][3] = {{"...##.", "..##..", ".##..."}, {".##...", "..##..", "...##."},
@@ -110,7 +245,12 @@ static std::vector<u8> encode(const std::string& s) {
         for (size_t x = 0; x < g_nextra; x++) {
             const Extra& e = g_extra[x];
             size_t n = strlen(e.utf8);
-            if (s.compare(i, n, e.utf8) == 0) { out.push_back((u8)(e.glyph + 0x40)); i += n; done = true; break; }
+            if (s.compare(i, n, e.utf8) == 0) {
+                const int index = e.glyph - 0x98;
+                const int slot = vendor_glyph_index(index);
+                out.push_back((u8)(slot < 0 ? vendor_glyph_fallback(index) + 0x20 : 0xD8 + slot));
+                i += n; done = true; break;
+            }
         }
         if (!done) {
             // typographic quotes/dashes -> ASCII
@@ -137,6 +277,7 @@ static void load() {
         g_extra = EXTRA_ES;
         g_nextra = sizeof(EXTRA_ES) / sizeof(EXTRA_ES[0]);
     }
+    prepare_vendor_glyphs();
     std::string path = exe_dir() + "\\lang\\" + lang + ".tsv";
     FILE* f = lang == "en" ? nullptr : fopen(path.c_str(), "rb");
     if (f) {
@@ -163,6 +304,44 @@ static u32 g_font_tbl = 0;   // EE address of the width table (0: not found yet)
 static inline u8* glyph_ptr(u32 tbl, int g) { return mem::ee_ptr(tbl + 0x380 + (u32)g * 128); }
 static inline u8* width_ptr(u32 tbl, int g) { return mem::ee_ptr(tbl + (u32)g * 2); }
 
+// GR3_VENDOR_SIGN_RESTORE_V04_BEGIN
+// The relocated accents must never occupy either reserved sign glyph.
+// Repair the bitmaps and their metrics from the same font's ASCII signs.
+static void vendor_restore_signs(u32 tbl) {
+    if (!g_vendor_ready || !tbl || tbl > 0x2000000u - (0x380u + 0xADu * 128u)) return;
+    for (int i = 0; i < 26; ++i)
+        if (g_vendor_slots[i] == 19 || g_vendor_slots[i] == 20) return;
+    static unsigned logged = 0;
+    static u32 last_tbl = 0;
+    for (int n = 0; n < 2; ++n) {
+        const int dst = 0xAB + n;
+        const int src = (n == 0 ? '+' : '-') - 0x20;
+        u8* d = glyph_ptr(tbl, dst);
+        const u8* s = glyph_ptr(tbl, src);
+        u8* dw = width_ptr(tbl, dst);
+        const u8* sw = width_ptr(tbl, src);
+        if (!d || !s || !dw || !sw) continue;
+        bool ink = false;
+        for (int i = 0; i < 128; ++i) if (s[i]) { ink = true; break; }
+        if (!ink || sw[1] == 0 || sw[1] > 16) continue;
+        const bool same = memcmp(d, s, 128) == 0 && memcmp(dw, sw, 2) == 0;
+        if ((tbl != last_tbl || !same) && logged < 32) {
+            log_write(LOG_MAIN, "VG04 sign %c table=%08x slot=%02x bitmap=%s width=%u->%u action=%s",
+                      n == 0 ? '+' : '-', tbl, dst,
+                      memcmp(d, s, 128) == 0 ? "same" : "different",
+                      (unsigned)dw[1], (unsigned)sw[1], same ? "none" : "restore");
+            ++logged;
+        }
+        if (!same) {
+            memcpy(d, s, 128);
+            memcpy(dw, sw, 2);
+        }
+    }
+    last_tbl = tbl;
+}
+// GR3_VENDOR_SIGN_RESTORE_V04_END
+
+
 static void put(u8* gl, int x, int y, int v) {
     if (x < 0 || x > 15 || y < 0 || y > 15) return;
     u8& b = gl[y * 8 + x / 2];
@@ -182,7 +361,10 @@ static u8 g_patched[128];  // the first extra glyph as written (the game may rel
 
 static void make_glyphs(u32 tbl) {
     for (size_t n = 0; n < g_nextra; n++) {
-        const Extra& e = g_extra[n];
+        Extra e = g_extra[n];
+        const int slot = vendor_glyph_index(e.glyph - 0x98);
+        if (slot < 0) continue;  // leave the original signs intact
+        e.glyph = (u8)(0x98 + slot);
         u8* dst = glyph_ptr(tbl, e.glyph);
         if (!dst) return;
         u8 tmp[128];
@@ -301,6 +483,7 @@ void font_tick() {
             // still there: re-patch if the game reloaded it
             const u8* g = glyph_ptr(g_font_tbl, g_extra[0].glyph);
             if (g && memcmp(g, g_patched, 128) != 0) make_glyphs(g_font_tbl);
+            vendor_restore_signs(g_font_tbl);
             return;
         }
         g_font_tbl = 0;
@@ -313,6 +496,7 @@ void font_tick() {
         if (p[0] == 0xfb && memcmp(p, sig, 16) == 0) {
             g_font_tbl = a;
             make_glyphs(a);
+            vendor_restore_signs(a);
             log_write(LOG_MAIN, "translation: font width table at %08x, extra letters added (%s)", a, g_extra == EXTRA_ES ? "es" : "de/fr");
             return;
         }
@@ -322,6 +506,71 @@ void font_tick() {
 }  // namespace texthook
 
 using namespace texthook;
+
+// GR3_DIALOGUE_WRAP_V01: use the same glyph metrics and token boundaries as fit_window.
+// Do not change choice layout or create extra pages (which could alter script timing).
+static std::vector<u8> wrap_translation(const std::vector<u8>& tx, u32 p, size_t pre) {
+    if (!g_font_tbl || tx.empty() || tx.size() > BUF_SLOT - 3 - pre) return tx;
+    if (p < 10 || !mem::ee_ptr(p - 10) || *mem::ee_ptr(p - 10) == 0x09) return tx;
+    constexpr int limit = 256, max_lines = 4;
+    struct Token { size_t pos, len; int width; bool space; u8 sep; };
+    std::vector<Token> tokens;
+    for (size_t i = 0; i < tx.size();) {
+        u8 b = tx[i]; size_t len = 1; int width = 0; u8 sep = 0;
+        if (b == 0x08 || b == 0x07) sep = b;
+        else if (b < 0x20) len += ctrl_args(b);
+        else if (i + 1 < tx.size() && tx[i+1] >= 0xF0) { len = 2; width = 13; }
+        else if (b >= 0x40) width = width_ptr(g_font_tbl, b - 0x40)[1] + 1;
+        if (i + len > tx.size()) return tx;
+        tokens.push_back({i, len, width, b == 0xA0 && len == 1, sep});
+        i += len;
+    }
+    std::vector<u8> out;
+    int lines = 1, added = 0;
+    auto append = [&](const Token& t) { out.insert(out.end(), tx.begin()+t.pos, tx.begin()+t.pos+t.len); };
+    auto fail = [&]() {
+        static unsigned warnings = 0;
+        if (warnings++ < 40) log_write(LOG_MAIN, "DW01: cannot safely wrap message at %08x (word too wide or more than four lines); TSV needs manual breaks/pages", p);
+        return tx;
+    };
+    for (size_t begin = 0; begin < tokens.size();) {
+        if (tokens[begin].sep) {
+            if (tokens[begin].sep == 7) lines = 1;
+            else ++lines;
+            append(tokens[begin++]);
+            continue;
+        }
+        size_t end = begin;
+        while (end < tokens.size() && !tokens[end].sep) ++end;
+        size_t start = begin;
+        while (start < end) {
+            int width = 0;
+            size_t i = start, space = end;
+            for (; i < end; ++i) {
+                const Token& t = tokens[i];
+                // A space which itself exceeds the limit is also a valid split.
+                if (t.space && i > start && width > 0) space = i;
+                if (width + t.width > limit) break;
+                width += t.width;
+            }
+            if (i == end) {
+                for (size_t j = start; j < end; ++j) append(tokens[j]);
+                break;
+            }
+            if (space == end || space <= start || space > i) return fail();
+            for (size_t j = start; j < space; ++j) append(tokens[j]);
+            out.push_back(8); ++added; ++lines;
+            start = space + 1;
+        }
+        begin = end;
+        // If a page already has more than four lines, do not introduce new layout there.
+        if (lines > max_lines && added) return fail();
+    }
+    if (lines > max_lines && added) return fail();
+    if (!added) return tx;
+    if (out.size() > BUF_SLOT - 3 - pre) return fail();
+    return out;
+}
 
 // Window size of a translation like the game's converter: widest line of (advance + 1) per character,
 // 20 px per line, over all pages. pa: window parameters (x y w h style from +2), p: the text in the
@@ -407,8 +656,9 @@ extern "C" void hook_msg_open(EEContext* c) {
             u32 dst = BUF_BASE + (g_slot++ % BUF_SLOTS) * BUF_SLOT;
             u8* d = mem::ee_ptr(dst);
             memcpy(d, t, pre);
-            size_t m = std::min<size_t>(it->second.size(), BUF_SLOT - 3 - pre);
-            memcpy(d + pre, it->second.data(), m);
+            auto wrapped = wrap_translation(it->second, p, pre);
+            size_t m = std::min<size_t>(wrapped.size(), BUF_SLOT - 3 - pre);
+            memcpy(d + pre, wrapped.data(), m);
             // end as in the script: 0D FF is a command, the text only stops at the 00 after it
             // (without it the window went on with the rest of the slot's earlier message)
             d[pre + m] = 0x0D;
@@ -416,7 +666,7 @@ extern "C" void hook_msg_open(EEContext* c) {
             d[pre + m + 2] = 0x00;
             c->r[5].ud[0] = dst;
             if (g_watch_msg) ::watch_range_k(dst, dst + (u32)it->second.size());
-            fit_window(mem::ee_ptr(c->r[4].uw[0]), p, it->second, m);
+            fit_window(mem::ee_ptr(c->r[4].uw[0]), p, wrapped, m);
         }
     }
     ee_001DA6A0(c);
@@ -436,11 +686,15 @@ extern "C" void hook_msg_frame(EEContext* c) {
             n = std::min<size_t>(n, 2048);
             size_t pre = (n >= 4 && t[0] == 0x0E) ? 4 : 0;
             auto it = g_tr.find(fnv(t + pre, n - pre));
-            if (it != g_tr.end())
-                fit_window(mem::ee_ptr(c->r[5].uw[0]), p, it->second, std::min<size_t>(it->second.size(), BUF_SLOT - 3 - pre));
+            if (it != g_tr.end()) {
+                auto wrapped = wrap_translation(it->second, p, pre);
+                fit_window(mem::ee_ptr(c->r[5].uw[0]), p, wrapped, std::min<size_t>(wrapped.size(), BUF_SLOT - 3 - pre));
+            }
         }
     }
     ee_001D5E20(c);
 }
 
 void texthook_set_log(bool on) { texthook::g_log_texts = on; }
+// GR3_DIALOGUE60_CLEAN
+// GR3_VALIDATED_FIXES_CLEANUP_V01

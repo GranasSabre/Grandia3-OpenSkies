@@ -186,6 +186,9 @@ static int g_gs_thread_flag = -1;
 namespace texthook { extern bool g_watch_msg; }  // --gs-thread=0/1 overrides the setting
 extern "C" { int g_ee_patch[8]; }
 
+// GR3_DIALOGUE60_FIX_V01
+extern bool g_gr3_dialogue_fix;
+
 int main(int argc, char** argv) {
     QueryPerformanceFrequency(&g_qpf);
     QueryPerformanceCounter(&g_qpc0);
@@ -195,6 +198,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--console") cfg.console = true;
+        else if (a == "--no-dialogue-fix") g_gr3_dialogue_fix = false;
         else if (a.rfind("--log=", 0) == 0) {
             std::string cats = a.substr(6);
             for (int c = 0; c < LOG_COUNT; c++)
@@ -412,3 +416,4 @@ int main(int argc, char** argv) {
     platform::run_message_loop();
     return 0;
 }
+// GR3_DIALOGUE60_CLEAN

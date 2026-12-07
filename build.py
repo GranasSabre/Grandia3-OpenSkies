@@ -47,7 +47,8 @@ def main(linux=None):
     libs = '-ld3d11 -ldxgi -ld3dcompiler -lxinput1_4 -lole32 -lwinmm -luser32 -lgdi32 -lshell32 -lavrt -lksuser -luuid -lcomctl32 -lwindowscodecs -lcomdlg32 -lwinhttp -lbcrypt -ldwmapi'
     hd_flags, hd_libs, hd_imports, hd_dlls = configure(ROOT, True)
     cxx_flags += hd_flags
-    libs += hd_libs
+    # FFmpeg functions are resolved explicitly at runtime. Do not link its
+    # import libraries: missing optional DLLs must not prevent startup.
     lines = [
         f'builddir = {bdir}',
         f'cc = {cc}',
@@ -118,7 +119,7 @@ def main(linux=None):
     objs_rt.append(f'{bdir}/rt/grandia3_res.o')
     lines.append(f'build {bdir}/libgen.a: ar ' + ' '.join(objs_gen))
     exe = f'{bdir}/Grandia3.exe'
-    copy_lines, dll_outputs = deployment_rules(bdir, hd_dlls)
+    copy_lines, dll_outputs = deployment_rules(f'{bdir}/ffmpeg', hd_dlls)
     lines.extend(copy_lines)
     implicit = (' | ' + ' '.join(hd_imports)) if hd_imports else ''
     order_only = (' || ' + ' '.join(dll_outputs)) if dll_outputs else ''

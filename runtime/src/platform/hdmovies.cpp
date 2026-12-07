@@ -21,6 +21,7 @@
 #include <cerrno>
 #include <vector>
 #include <string>
+#include <windows.h>
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -33,6 +34,141 @@ extern "C" {
 
 namespace hdmovies {
 namespace {
+// Keep FFmpeg optional: no regular or delay-loaded PE imports.
+// The FFmpeg headers provide the exact function pointer types and ABI.
+struct FfmpegApi {
+    decltype(&::av_buffer_unref) av_buffer_unref = nullptr;
+    decltype(&::av_frame_alloc) av_frame_alloc = nullptr;
+    decltype(&::av_frame_copy_props) av_frame_copy_props = nullptr;
+    decltype(&::av_frame_free) av_frame_free = nullptr;
+    decltype(&::av_frame_move_ref) av_frame_move_ref = nullptr;
+    decltype(&::av_frame_unref) av_frame_unref = nullptr;
+    decltype(&::av_hwdevice_ctx_alloc) av_hwdevice_ctx_alloc = nullptr;
+    decltype(&::av_hwdevice_ctx_create) av_hwdevice_ctx_create = nullptr;
+    decltype(&::av_hwdevice_ctx_init) av_hwdevice_ctx_init = nullptr;
+    decltype(&::av_hwframe_transfer_data) av_hwframe_transfer_data = nullptr;
+    decltype(&::av_strerror) av_strerror = nullptr;
+    decltype(&::av_packet_alloc) av_packet_alloc = nullptr;
+    decltype(&::av_packet_free) av_packet_free = nullptr;
+    decltype(&::av_packet_unref) av_packet_unref = nullptr;
+    decltype(&::avcodec_alloc_context3) avcodec_alloc_context3 = nullptr;
+    decltype(&::avcodec_flush_buffers) avcodec_flush_buffers = nullptr;
+    decltype(&::avcodec_free_context) avcodec_free_context = nullptr;
+    decltype(&::avcodec_get_hw_config) avcodec_get_hw_config = nullptr;
+    decltype(&::avcodec_open2) avcodec_open2 = nullptr;
+    decltype(&::avcodec_parameters_to_context) avcodec_parameters_to_context = nullptr;
+    decltype(&::avcodec_receive_frame) avcodec_receive_frame = nullptr;
+    decltype(&::avcodec_send_packet) avcodec_send_packet = nullptr;
+    decltype(&::av_find_best_stream) av_find_best_stream = nullptr;
+    decltype(&::av_guess_frame_rate) av_guess_frame_rate = nullptr;
+    decltype(&::av_read_frame) av_read_frame = nullptr;
+    decltype(&::av_seek_frame) av_seek_frame = nullptr;
+    decltype(&::avformat_close_input) avformat_close_input = nullptr;
+    decltype(&::avformat_find_stream_info) avformat_find_stream_info = nullptr;
+    decltype(&::avformat_open_input) avformat_open_input = nullptr;
+    decltype(&::sws_freeContext) sws_freeContext = nullptr;
+    decltype(&::sws_getCachedContext) sws_getCachedContext = nullptr;
+    decltype(&::sws_getCoefficients) sws_getCoefficients = nullptr;
+    decltype(&::sws_getContext) sws_getContext = nullptr;
+    decltype(&::sws_scale) sws_scale = nullptr;
+    decltype(&::sws_setColorspaceDetails) sws_setColorspaceDetails = nullptr;
+};
+FfmpegApi ffmpeg;
+
+template<class T>
+bool bind_ffmpeg_symbol(HMODULE module, const char* name, T& target) {
+    target = reinterpret_cast<T>(GetProcAddress(module, name));
+    if (target) return true;
+    log_write(LOG_MAIN, "HDMovies: missing FFmpeg symbol %s; using original movies", name);
+    return false;
+}
+
+bool load_ffmpeg_libraries() {
+    // The render thread initializes the API before it starts a decoder worker.
+    // Keep successful module references for the lifetime of the process.
+    static const bool loaded = [] {
+        std::vector<wchar_t> path(32768);
+        const DWORD length = GetModuleFileNameW(nullptr, path.data(),
+                                                static_cast<DWORD>(path.size()));
+        if (!length || length >= path.size()) {
+            log_write(LOG_MAIN, "HDMovies: cannot locate executable; using original movies");
+            return false;
+        }
+        std::wstring directory(path.data(), length);
+        const auto separator = directory.find_last_of(L"\\/");
+        if (separator == std::wstring::npos) return false;
+        directory.resize(separator + 1);
+        directory += L"ffmpeg\\";
+        constexpr const wchar_t* names[] = {
+            L"avutil-60.dll",
+            L"swresample-6.dll",
+            L"avcodec-62.dll",
+            L"avformat-62.dll",
+            L"swscale-9.dll",
+        };
+        HMODULE modules[sizeof(names) / sizeof(names[0])]{};
+        auto fail = [&] {
+            ffmpeg = {};
+            for (size_t i = sizeof(modules) / sizeof(modules[0]); i > 0; --i)
+                if (modules[i - 1]) FreeLibrary(modules[i - 1]);
+            return false;
+        };
+        for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+            const std::wstring filename = directory + names[i];
+            modules[i] = LoadLibraryExW(filename.c_str(), nullptr,
+                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+            if (!modules[i]) {
+                const DWORD error = GetLastError();
+                log_write(LOG_MAIN, "HDMovies: FFmpeg module %u failed to load (error %lu); using original movies",
+                          static_cast<unsigned>(i), static_cast<unsigned long>(error));
+                return fail();
+            }
+        }
+        // avutil-60.dll
+        if (!bind_ffmpeg_symbol(modules[0], "av_buffer_unref", ffmpeg.av_buffer_unref)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_frame_alloc", ffmpeg.av_frame_alloc)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_frame_copy_props", ffmpeg.av_frame_copy_props)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_frame_free", ffmpeg.av_frame_free)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_frame_move_ref", ffmpeg.av_frame_move_ref)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_frame_unref", ffmpeg.av_frame_unref)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_hwdevice_ctx_alloc", ffmpeg.av_hwdevice_ctx_alloc)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_hwdevice_ctx_create", ffmpeg.av_hwdevice_ctx_create)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_hwdevice_ctx_init", ffmpeg.av_hwdevice_ctx_init)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_hwframe_transfer_data", ffmpeg.av_hwframe_transfer_data)) return fail();
+        if (!bind_ffmpeg_symbol(modules[0], "av_strerror", ffmpeg.av_strerror)) return fail();
+        // avcodec-62.dll
+        if (!bind_ffmpeg_symbol(modules[2], "av_packet_alloc", ffmpeg.av_packet_alloc)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "av_packet_free", ffmpeg.av_packet_free)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "av_packet_unref", ffmpeg.av_packet_unref)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "avcodec_alloc_context3", ffmpeg.avcodec_alloc_context3)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "avcodec_flush_buffers", ffmpeg.avcodec_flush_buffers)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "avcodec_free_context", ffmpeg.avcodec_free_context)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "avcodec_get_hw_config", ffmpeg.avcodec_get_hw_config)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "avcodec_open2", ffmpeg.avcodec_open2)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "avcodec_parameters_to_context", ffmpeg.avcodec_parameters_to_context)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "avcodec_receive_frame", ffmpeg.avcodec_receive_frame)) return fail();
+        if (!bind_ffmpeg_symbol(modules[2], "avcodec_send_packet", ffmpeg.avcodec_send_packet)) return fail();
+        // avformat-62.dll
+        if (!bind_ffmpeg_symbol(modules[3], "av_find_best_stream", ffmpeg.av_find_best_stream)) return fail();
+        if (!bind_ffmpeg_symbol(modules[3], "av_guess_frame_rate", ffmpeg.av_guess_frame_rate)) return fail();
+        if (!bind_ffmpeg_symbol(modules[3], "av_read_frame", ffmpeg.av_read_frame)) return fail();
+        if (!bind_ffmpeg_symbol(modules[3], "av_seek_frame", ffmpeg.av_seek_frame)) return fail();
+        if (!bind_ffmpeg_symbol(modules[3], "avformat_close_input", ffmpeg.avformat_close_input)) return fail();
+        if (!bind_ffmpeg_symbol(modules[3], "avformat_find_stream_info", ffmpeg.avformat_find_stream_info)) return fail();
+        if (!bind_ffmpeg_symbol(modules[3], "avformat_open_input", ffmpeg.avformat_open_input)) return fail();
+        // swscale-9.dll
+        if (!bind_ffmpeg_symbol(modules[4], "sws_freeContext", ffmpeg.sws_freeContext)) return fail();
+        if (!bind_ffmpeg_symbol(modules[4], "sws_getCachedContext", ffmpeg.sws_getCachedContext)) return fail();
+        if (!bind_ffmpeg_symbol(modules[4], "sws_getCoefficients", ffmpeg.sws_getCoefficients)) return fail();
+        if (!bind_ffmpeg_symbol(modules[4], "sws_getContext", ffmpeg.sws_getContext)) return fail();
+        if (!bind_ffmpeg_symbol(modules[4], "sws_scale", ffmpeg.sws_scale)) return fail();
+        if (!bind_ffmpeg_symbol(modules[4], "sws_setColorspaceDetails", ffmpeg.sws_setColorspaceDetails)) return fail();
+        log_write(LOG_MAIN, "HDMovies: FFmpeg loaded from ffmpeg/ beside the executable");
+        return true;
+    }();
+    return loaded;
+}
+
 // HD_MOVIES_FULL_SHUTDOWN: the menu publishes state; only the render
 // thread stops the worker and releases graphics resources. Preserve an OFF
 // request even if ON is selected again before the next present.
@@ -66,7 +202,7 @@ double last_clock = -1, frame_step = 1001.0 / 30000.0;
 
 void report(const char* operation, int err) {
     char msg[AV_ERROR_MAX_STRING_SIZE]{};
-    av_strerror(err, msg, sizeof(msg));
+    ffmpeg.av_strerror(err, msg, sizeof(msg));
     log_write(LOG_MAIN, "HDMovies: %s: %s", operation, msg);
 }
 template<class T> void release_com(T*& p) { if (p) p->Release(); p = nullptr; }
@@ -84,12 +220,12 @@ void release_processor() {
 }
 void close_movie() {
     release_processor();
-    av_packet_free(&packet);
-    av_frame_free(&pending);
-    av_frame_free(&chosen);
-    avcodec_free_context(&codec);
-    avformat_close_input(&fmt);
-    sws_freeContext(sws); sws = nullptr;
+    ffmpeg.av_packet_free(&packet);
+    ffmpeg.av_frame_free(&pending);
+    ffmpeg.av_frame_free(&chosen);
+    ffmpeg.avcodec_free_context(&codec);
+    ffmpeg.avformat_close_input(&fmt);
+    ffmpeg.sws_freeContext(sws); sws = nullptr;
     if (srv) srv->Release(); srv = nullptr;
     if (tex) tex->Release(); tex = nullptr;
     rgba.clear();
@@ -111,7 +247,7 @@ bool setup_hw(ID3D11Device* device, const AVCodec* dec, Backend mode) {
     const AVPixelFormat wanted = mode == Backend::D3D11 ? AV_PIX_FMT_D3D11 : AV_PIX_FMT_VULKAN;
     bool supported = false;
     for (int i = 0; ; ++i) {
-        const AVCodecHWConfig* cfg = avcodec_get_hw_config(dec, i);
+        const AVCodecHWConfig* cfg = ffmpeg.avcodec_get_hw_config(dec, i);
         if (!cfg) break;
         if (cfg->device_type == type && cfg->pix_fmt == wanted &&
             (cfg->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX)) { supported = true; break; }
@@ -121,20 +257,20 @@ bool setup_hw(ID3D11Device* device, const AVCodec* dec, Backend mode) {
     int r = 0;
     if (mode == Backend::D3D11) {
         // Share the exact device used by the game's renderer, not another adapter.
-        hw = av_hwdevice_ctx_alloc(type);
+        hw = ffmpeg.av_hwdevice_ctx_alloc(type);
         if (!hw) return false;
         auto* base = reinterpret_cast<AVHWDeviceContext*>(hw->data);
         auto* d3d = static_cast<AVD3D11VADeviceContext*>(base->hwctx);
         d3d->device = device; device->AddRef();
-        r = av_hwdevice_ctx_init(hw);
+        r = ffmpeg.av_hwdevice_ctx_init(hw);
         if (r >= 0 && (!d3d->video_device || !d3d->video_context ||
             d3d->video_device->GetVideoDecoderProfileCount() == 0)) r = AVERROR(ENOSYS);
     } else {
-        r = av_hwdevice_ctx_create(&hw, type, nullptr, nullptr, 0);
+        r = ffmpeg.av_hwdevice_ctx_create(&hw, type, nullptr, nullptr, 0);
     }
     if (r < 0 || !hw) {
         if (r < 0) report("hardware device init", r);
-        av_buffer_unref(&hw); return false;
+        ffmpeg.av_buffer_unref(&hw); return false;
     }
     codec->hw_device_ctx = hw; // ownership transferred to codec
     codec->get_format = select_hw_format;
@@ -159,24 +295,24 @@ bool open_movie(int n, ID3D11Device* device, Backend mode) {
     FILE* check = std::fopen(path.c_str(), "rb");
     if (!check) return false; // no replacement: original video remains visible
     std::fclose(check);
-    int r = avformat_open_input(&fmt, path.c_str(), nullptr, nullptr);
+    int r = ffmpeg.avformat_open_input(&fmt, path.c_str(), nullptr, nullptr);
     if (r < 0) { report("open input", r); return false; }
-    r = avformat_find_stream_info(fmt, nullptr);
+    r = ffmpeg.avformat_find_stream_info(fmt, nullptr);
     if (r < 0) { report("stream info", r); return false; }
     const AVCodec* dec = nullptr;
-    stream = av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, &dec, 0);
+    stream = ffmpeg.av_find_best_stream(fmt, AVMEDIA_TYPE_VIDEO, -1, -1, &dec, 0);
     if (stream < 0 || !dec) { report("video stream", stream); return false; }
-    codec = avcodec_alloc_context3(dec);
+    codec = ffmpeg.avcodec_alloc_context3(dec);
     if (!codec) return false;
-    r = avcodec_parameters_to_context(codec, fmt->streams[stream]->codecpar);
+    r = ffmpeg.avcodec_parameters_to_context(codec, fmt->streams[stream]->codecpar);
     if (r < 0) { report("codec parameters", r); return false; }
     codec->thread_count = 2;
     if (mode != Backend::CPU && !setup_hw(device, dec, mode)) return false;
-    r = avcodec_open2(codec, dec, nullptr);
+    r = ffmpeg.avcodec_open2(codec, dec, nullptr);
     if (r < 0) { report("decoder open", r); return false; }
-    packet = av_packet_alloc(); pending = av_frame_alloc(); chosen = av_frame_alloc();
+    packet = ffmpeg.av_packet_alloc(); pending = ffmpeg.av_frame_alloc(); chosen = ffmpeg.av_frame_alloc();
     if (!packet || !pending || !chosen) return false;
-    AVRational rate = av_guess_frame_rate(fmt, fmt->streams[stream], nullptr);
+    AVRational rate = ffmpeg.av_guess_frame_rate(fmt, fmt->streams[stream], nullptr);
     if (rate.num > 0 && rate.den > 0) frame_step = av_q2d(av_inv_q(rate));
     if (replacement_movie_number(n) != n) {
         log_write(LOG_MAIN, "HDMovies: alias GRM%02d -> GRM%02d.mp4", n, replacement_movie_number(n));
@@ -193,8 +329,8 @@ bool seek_movie(double target) {
     const double tb = av_q2d(st->time_base);
     if (!(tb > 0)) return true;
     const int64_t ts = st->start_time + static_cast<int64_t>(std::floor((target - 0.15) / tb));
-    if (av_seek_frame(fmt, stream, ts, AVSEEK_FLAG_BACKWARD) < 0) return false;
-    avcodec_flush_buffers(codec);
+    if (ffmpeg.av_seek_frame(fmt, stream, ts, AVSEEK_FLAG_BACKWARD) < 0) return false;
+    ffmpeg.avcodec_flush_buffers(codec);
     have_origin = true;
     origin = st->start_time * tb;
     next_time = 0;
@@ -234,7 +370,7 @@ void recover_backend(int n, ID3D11Device* device) {
 // Returns 1 for a picture, 0 for EOF, -1 for decoding error.
 int decode_next() {
     for (;;) {
-        int r = avcodec_receive_frame(codec, pending);
+        int r = ffmpeg.avcodec_receive_frame(codec, pending);
         if (r == 0) {
             if ((backend == Backend::D3D11 && pending->format != AV_PIX_FMT_D3D11) ||
                 (backend == Backend::Vulkan && pending->format != AV_PIX_FMT_VULKAN)) {
@@ -254,17 +390,17 @@ int decode_next() {
         if (r != AVERROR(EAGAIN)) { report("receive frame", r); return -1; }
         if (draining) return 0;
         for (;;) {
-            r = av_read_frame(fmt, packet);
+            r = ffmpeg.av_read_frame(fmt, packet);
             if (r == AVERROR_EOF) {
                 draining = true;
-                r = avcodec_send_packet(codec, nullptr);
+                r = ffmpeg.avcodec_send_packet(codec, nullptr);
                 if (r < 0 && r != AVERROR_EOF) { report("flush decoder", r); return -1; }
                 break;
             }
             if (r < 0) { report("read packet", r); return -1; }
-            if (packet->stream_index != stream) { av_packet_unref(packet); continue; }
-            r = avcodec_send_packet(codec, packet);
-            av_packet_unref(packet);
+            if (packet->stream_index != stream) { ffmpeg.av_packet_unref(packet); continue; }
+            r = ffmpeg.avcodec_send_packet(codec, packet);
+            ffmpeg.av_packet_unref(packet);
             if (r < 0) { report("send packet", r); return -1; }
             break;
         }
@@ -285,7 +421,7 @@ bool upload_cpu(ID3D11Device* dev, ID3D11DeviceContext* ctx, AVFrame* f) {
         // Extra padding for SIMD stores by swscale.
         rgba.resize(static_cast<size_t>(w) * h * 4 + 64);
     }
-    sws = sws_getCachedContext(sws, f->width, f->height,
+    sws = ffmpeg.sws_getCachedContext(sws, f->width, f->height,
           static_cast<AVPixelFormat>(f->format), w, h, AV_PIX_FMT_RGBA,
           SWS_BILINEAR, nullptr, nullptr, nullptr);
     if (!sws) return false;
@@ -293,12 +429,12 @@ bool upload_cpu(ID3D11Device* dev, ID3D11DeviceContext* ctx, AVFrame* f) {
     if (f->colorspace == AVCOL_SPC_BT709) cs = SWS_CS_ITU709;
     else if (f->colorspace == AVCOL_SPC_BT2020_NCL) cs = SWS_CS_BT2020;
     else if (f->colorspace == AVCOL_SPC_UNSPECIFIED && h >= 720) cs = SWS_CS_ITU709;
-    const int* matrix = sws_getCoefficients(cs);
-    sws_setColorspaceDetails(sws, matrix, f->color_range == AVCOL_RANGE_JPEG,
+    const int* matrix = ffmpeg.sws_getCoefficients(cs);
+    ffmpeg.sws_setColorspaceDetails(sws, matrix, f->color_range == AVCOL_RANGE_JPEG,
                              matrix, 1, 0, 1 << 16, 1 << 16);
     uint8_t* dst[] = {rgba.data(), nullptr, nullptr, nullptr};
     int strides[] = {w * 4, 0, 0, 0};
-    if (sws_scale(sws, f->data, f->linesize, 0, h, dst, strides) != h) return false;
+    if (ffmpeg.sws_scale(sws, f->data, f->linesize, 0, h, dst, strides) != h) return false;
     ctx->UpdateSubresource(tex, 0, nullptr, rgba.data(), w * 4, 0);
     return true;
 }
@@ -319,7 +455,7 @@ bool upload_d3d11(ID3D11Device* dev, ID3D11DeviceContext* ctx, AVFrame* f) {
         content.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
         content.InputWidth = in.Width; content.InputHeight = in.Height;
         content.OutputWidth = w; content.OutputHeight = h;
-        const AVRational rate = av_guess_frame_rate(fmt, fmt->streams[stream], nullptr);
+        const AVRational rate = ffmpeg.av_guess_frame_rate(fmt, fmt->streams[stream], nullptr);
         const UINT num = rate.num > 0 ? static_cast<UINT>(rate.num) : 30000;
         const UINT den = rate.den > 0 ? static_cast<UINT>(rate.den) : 1001;
         content.InputFrameRate.Numerator = content.OutputFrameRate.Numerator = num;
@@ -379,13 +515,13 @@ bool upload(ID3D11Device* dev, ID3D11DeviceContext* ctx, AVFrame* f) {
     if (backend == Backend::Vulkan) {
         // Cross-API shared textures are not guaranteed under Wine/DXVK.
         // This path uses a deliberate readback; it is NOT zero-copy.
-        AVFrame* host = av_frame_alloc();
+        AVFrame* host = ffmpeg.av_frame_alloc();
         if (!host) return false;
-        int r = av_hwframe_transfer_data(host, f, 0);
-        if (r >= 0) r = av_frame_copy_props(host, f);
+        int r = ffmpeg.av_hwframe_transfer_data(host, f, 0);
+        if (r >= 0) r = ffmpeg.av_frame_copy_props(host, f);
         if (r < 0) report("Vulkan readback", r);
         const bool ok = r >= 0 && upload_cpu(dev, ctx, host);
-        av_frame_free(&host);
+        ffmpeg.av_frame_free(&host);
         return ok;
     }
     return upload_cpu(dev, ctx, f);
@@ -422,8 +558,8 @@ static ID3D11ShaderResourceView* legacy_frame(ID3D11Device* device, ID3D11Device
             else have_pending = true;
         }
         if (!have_pending || pending_time > t + 0.001) break;
-        av_frame_unref(chosen);
-        av_frame_move_ref(chosen, pending);
+        ffmpeg.av_frame_unref(chosen);
+        ffmpeg.av_frame_move_ref(chosen, pending);
         chosen_time = pending_time;
         have_pending = false; changed = true;
     }
@@ -432,7 +568,7 @@ static ID3D11ShaderResourceView* legacy_frame(ID3D11Device* device, ID3D11Device
             log_write(LOG_MAIN, "HDMovies: texture conversion failed (%s)", backend_name(backend));
             recover_backend(n, device); return nullptr;
         }
-        av_frame_unref(chosen);
+        ffmpeg.av_frame_unref(chosen);
         shown_time = chosen_time;
         if (!ready) log_write(LOG_MAIN, "HDMovies: presenting GRM%02d at %.3f s using %s", n, t, backend_name(backend));
         ready = true;
@@ -528,11 +664,11 @@ bool convert(Picture& p) {
     AVFrame* host = nullptr;
     AVFrame* f = pending;
     if (backend == Backend::Vulkan) {
-        host = av_frame_alloc();
+        host = ffmpeg.av_frame_alloc();
         if (!host) return false;
-        int r = av_hwframe_transfer_data(host, pending, 0);
-        if (r >= 0) r = av_frame_copy_props(host, pending);
-        if (r < 0) { report("async Vulkan readback", r); av_frame_free(&host); return false; }
+        int r = ffmpeg.av_hwframe_transfer_data(host, pending, 0);
+        if (r >= 0) r = ffmpeg.av_frame_copy_props(host, pending);
+        if (r < 0) { report("async Vulkan readback", r); ffmpeg.av_frame_free(&host); return false; }
         f = host;
     }
     bool ok = false;
@@ -541,30 +677,30 @@ bool convert(Picture& p) {
         std::vector<uint8_t> packed;
         const bool packed_ok = gpu_color_enabled() && pack_yuv(p,f);
         if (packed_ok) {
-            if (gpu_color_validated.load(std::memory_order_acquire)) { av_frame_free(&host); return true; }
+            if (gpu_color_validated.load(std::memory_order_acquire)) { ffmpeg.av_frame_free(&host); return true; }
             packed.swap(p.pixels);
         }
         p.pixels.resize(static_cast<size_t>(p.w) * p.h * 4 + 64);
-        sws = sws_getCachedContext(sws, p.w, p.h, static_cast<AVPixelFormat>(f->format),
+        sws = ffmpeg.sws_getCachedContext(sws, p.w, p.h, static_cast<AVPixelFormat>(f->format),
               p.w, p.h, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
         if (sws) {
             int cs = SWS_CS_ITU601;
             if (f->colorspace == AVCOL_SPC_BT709 ||
                 (f->colorspace == AVCOL_SPC_UNSPECIFIED && p.h >= 720)) cs = SWS_CS_ITU709;
             else if (f->colorspace == AVCOL_SPC_BT2020_NCL) cs = SWS_CS_BT2020;
-            const int* matrix = sws_getCoefficients(cs);
-            sws_setColorspaceDetails(sws, matrix, f->color_range == AVCOL_RANGE_JPEG,
+            const int* matrix = ffmpeg.sws_getCoefficients(cs);
+            ffmpeg.sws_setColorspaceDetails(sws, matrix, f->color_range == AVCOL_RANGE_JPEG,
                                      matrix, 1, 0, 1 << 16, 1 << 16);
             uint8_t* dst[] = {p.pixels.data(), nullptr, nullptr, nullptr};
             int strides[] = {p.w * 4, 0, 0, 0};
-            ok = sws_scale(sws, f->data, f->linesize, 0, p.h, dst, strides) == p.h;
+            ok = ffmpeg.sws_scale(sws, f->data, f->linesize, 0, p.h, dst, strides) == p.h;
         }
         if (packed_ok && ok) {
             p.reference.swap(p.pixels);
             p.pixels.swap(packed);
         }
     }
-    av_frame_free(&host);
+    ffmpeg.av_frame_free(&host);
     return ok;
 }
 
@@ -628,11 +764,11 @@ class Buffer {
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     if (cancelled(g)) break;
-                    if (pending_time < clock - 0.15) { av_frame_unref(pending); continue; }
+                    if (pending_time < clock - 0.15) { ffmpeg.av_frame_unref(pending); continue; }
                 }
                 auto p = std::make_shared<Picture>();
                 if (!convert(*p)) { failed = true; break; }
-                av_frame_unref(pending);
+                ffmpeg.av_frame_unref(pending);
                 {
                     std::lock_guard<std::mutex> lock(mutex);
                     if (cancelled(g)) break;
@@ -887,17 +1023,17 @@ ColorGPU color_gpu;
 // One-time fallback for YUV already queued when the shader cannot initialize.
 // Subsequent pictures are converted on the worker by the original v0.6 path.
 bool fallback_rgba(const Picture& p, std::vector<uint8_t>& out) {
-    SwsContext* local=sws_getContext(p.w,p.h,AV_PIX_FMT_YUV420P,p.w,p.h,AV_PIX_FMT_RGBA,SWS_BILINEAR,nullptr,nullptr,nullptr);
+    SwsContext* local=ffmpeg.sws_getContext(p.w,p.h,AV_PIX_FMT_YUV420P,p.w,p.h,AV_PIX_FMT_RGBA,SWS_BILINEAR,nullptr,nullptr,nullptr);
     if (!local) return false;
     out.resize(static_cast<size_t>(p.w)*p.h*4+64);
-    const int* matrix=sws_getCoefficients(p.cs);
-    sws_setColorspaceDetails(local,matrix,p.full,matrix,1,0,1<<16,1<<16);
+    const int* matrix=ffmpeg.sws_getCoefficients(p.cs);
+    ffmpeg.sws_setColorspaceDetails(local,matrix,p.full,matrix,1,0,1<<16,1<<16);
     const size_t ys=static_cast<size_t>(p.w)*p.h, cs=static_cast<size_t>((p.w+1)/2)*((p.h+1)/2);
     const uint8_t* src[]={p.pixels.data(),p.pixels.data()+ys,p.pixels.data()+ys+cs,nullptr};
     int strides[]={p.w,(p.w+1)/2,(p.w+1)/2,0};
     uint8_t* dst[]={out.data(),nullptr,nullptr,nullptr}; int pitch[]={p.w*4,0,0,0};
-    const bool ok=sws_scale(local,src,strides,0,p.h,dst,pitch)==p.h;
-    sws_freeContext(local); return ok;
+    const bool ok=ffmpeg.sws_scale(local,src,strides,0,p.h,dst,pitch)==p.h;
+    ffmpeg.sws_freeContext(local); return ok;
 }
 
 // A small rotation reduces writes to textures still being sampled by the GPU.
@@ -1185,6 +1321,7 @@ ID3D11ShaderResourceView* frame(ID3D11Device* device, ID3D11DeviceContext* conte
         return nullptr;
     }
     if (!(state & enabled_bit) || !device || !context) return nullptr;
+    if (!load_ffmpeg_libraries()) return nullptr;
     if (route == Route::Unknown) {
         const char* force = std::getenv("GRANDIA3_HD_DECODER");
         const bool explicit_d3d = force && std::strcmp(force, "d3d11") == 0;

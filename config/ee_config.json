@@ -7,6 +7,27 @@
  },
  "extra_entries": {},
  "patches": {
+  "disable_blur": {
+   "index": 5,
+   "module": "main",
+   "source": "PCSX2 pnach by sergx12: Disable blur in cutscenes and menus",
+   "words": {
+    "001C5C14": "3C100000",
+    "001C0600": "3C100000",
+    "001C0C30": "3C100000",
+    "001C1D44": "3C100000",
+    "001BF5FC": "3C100000",
+    "001C0ED8": "3C110000"
+   },
+   "expect": {
+    "001C5C14": "3C10001F",
+    "001C0600": "3C10001F",
+    "001C0C30": "3C10001F",
+    "001C1D44": "3C10001F",
+    "001BF5FC": "3C10001F",
+    "001C0ED8": "3C11001F"
+   }
+  },
   "widescreen": {
    "index": 0,
    "module": "main",
