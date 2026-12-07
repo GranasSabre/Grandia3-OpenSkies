@@ -391,6 +391,13 @@ static ID3D11Texture2D* g_bb_staging;          // --shots-final readback
 static int g_bb_w = 0, g_bb_h = 0;
 bool g_shots_final = false;
 static bool g_final_shot_req = false;
+static std::mutex g_thumb_mu;
+static std::string g_thumb_path;  // savestate preview requested (written from the next picture)
+void request_thumbnail(const std::string& path) {
+    std::lock_guard<std::mutex> lk(g_thumb_mu);
+    g_thumb_path = path;
+}
+static void write_bmp(const std::string& path, const u32* px, int w, int h, int stride);
 static std::atomic<bool> g_closed{false};
 static bool g_is_fullscreen = false;
 static RECT g_windowed_rect;
@@ -502,8 +509,32 @@ void set_fullscreen_public(bool fs) { set_fullscreen(fs); }
 static std::atomic<bool> g_gpu_mode{false};       // GPU renderer: its thread presents, the UI thread only pumps messages
 static std::atomic<bool> g_resize_pending{false};
 
+// full screen: the mouse pointer disappears two seconds after the mouse stopped moving
+static ULONGLONG g_mouse_moved = 0;
+static bool cursor_hidden() { return g_is_fullscreen && GetTickCount64() - g_mouse_moved > 2000; }
+
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+    case WM_MOUSEMOVE: {
+        static LPARAM last = -1;
+        if (lp != last) {  // Windows also sends it without a move
+            last = lp;
+            g_mouse_moved = GetTickCount64();
+        }
+        break;
+    }
+    case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT && cursor_hidden()) { SetCursor(nullptr); return TRUE; }
+        break;
+    case WM_TIMER:
+        if (wp == 77) {
+            POINT pt;
+            RECT rc;
+            if (cursor_hidden() && GetCursorPos(&pt) && GetWindowRect(h, &rc) && PtInRect(&rc, pt) && GetForegroundWindow() == h)
+                SetCursor(nullptr);
+            return 0;
+        }
+        break;
     case WM_CLOSE:
         set_vibration(0, 0);
         g_closed = true;
@@ -664,6 +695,9 @@ bool init_video() {
 
     ShowWindow(g_hwnd, SW_SHOW);
     if (g_cfg.fullscreen) set_fullscreen(true);
+    SetTimer(g_hwnd, 77, 500, nullptr);  // hides the mouse pointer in full screen
+    // no screen saver or sleep while the game runs (the PC resumed from sleep with a lost graphics device)
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
     return true;
 }
 
@@ -842,6 +876,59 @@ static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
             g_ctx->PSSetShaderResources(0, 1, &g_mid_srv);
             g_ctx->Draw(4, 0);
             g_ctx->PSSetShaderResources(0, 1, &none);
+        }
+    }
+    std::string thumb;
+    {
+        std::lock_guard<std::mutex> lk(g_thumb_mu);
+        if (!g_thumb_path.empty() && srv && !overlay_open() && !skip_active()) thumb.swap(g_thumb_path);
+    }
+    if (!thumb.empty()) {
+        // savestate preview: the picture area of the back buffer, box-filtered down to 480 pixels wide
+        ID3D11Texture2D* bb = nullptr;
+        if (SUCCEEDED(g_swap->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&bb))) {
+            D3D11_TEXTURE2D_DESC td;
+            bb->GetDesc(&td);
+            if (!g_bb_staging || g_bb_w != (int)td.Width || g_bb_h != (int)td.Height) {
+                if (g_bb_staging) g_bb_staging->Release();
+                td.Usage = D3D11_USAGE_STAGING;
+                td.BindFlags = 0;
+                td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                td.MiscFlags = 0;
+                g_bb_staging = nullptr;
+                g_dev->CreateTexture2D(&td, nullptr, &g_bb_staging);
+                g_bb_w = (int)td.Width;
+                g_bb_h = (int)td.Height;
+            }
+            D3D11_MAPPED_SUBRESOURCE m;
+            if (g_bb_staging) {
+                g_ctx->CopyResource(g_bb_staging, bb);
+                if (SUCCEEDED(g_ctx->Map(g_bb_staging, 0, D3D11_MAP_READ, 0, &m))) {
+                    int x0 = std::max(0, (int)g_pic_x), y0 = std::max(0, (int)g_pic_y);
+                    int pw = std::min(g_bb_w - x0, (int)g_pic_w), ph = std::min(g_bb_h - y0, (int)g_pic_h);
+                    if (pw > 16 && ph > 16) {
+                        int tw = std::min(480, pw), th = std::max(1, (int)((double)ph * tw / pw + 0.5));
+                        std::vector<u32> out((size_t)tw * th);
+                        const u32* src = (const u32*)m.pData;
+                        int pitch = (int)(m.RowPitch / 4);
+                        for (int y = 0; y < th; y++)
+                            for (int x = 0; x < tw; x++) {
+                                int sx0 = x0 + x * pw / tw, sx1 = std::max(sx0 + 1, x0 + (x + 1) * pw / tw);
+                                int sy0 = y0 + y * ph / th, sy1 = std::max(sy0 + 1, y0 + (y + 1) * ph / th);
+                                u32 r = 0, g = 0, b = 0, n = 0;
+                                for (int yy = sy0; yy < sy1; yy++)
+                                    for (int xx = sx0; xx < sx1; xx++) {
+                                        u32 c = src[(size_t)yy * pitch + xx];
+                                        r += c & 255; g += (c >> 8) & 255; b += (c >> 16) & 255; n++;
+                                    }
+                                out[(size_t)y * tw + x] = 0xFF000000u | (b / n) << 16 | (g / n) << 8 | (r / n);
+                            }
+                        write_bmp(thumb, out.data(), tw, th, tw);
+                    }
+                    g_ctx->Unmap(g_bb_staging, 0);
+                }
+            }
+            bb->Release();
         }
     }
     if ((overlay_open() || skip_active() || notice_active()) && g_ps_overlay && g_blend_alpha) {
@@ -1041,7 +1128,11 @@ static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
             bb->Release();
         }
     }
-    g_swap->Present(g_cfg.vsync && !skip_active() ? 1 : 0, 0);
+    HRESULT phr = g_swap->Present(g_cfg.vsync && !skip_active() ? 1 : 0, 0);
+    static int present_errors = 0;
+    if (FAILED(phr) && present_errors++ < 5)
+        log_write(LOG_MAIN, "present failed: hr %08lx, device removed reason %08lx", (unsigned long)phr,
+                  (unsigned long)(g_dev ? g_dev->GetDeviceRemovedReason() : 0));
 }
 
 ID3D11Device* d3d_device() { return g_dev; }
@@ -1166,6 +1257,7 @@ void run_message_loop() {
         }
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) {
+                log_write(LOG_MAIN, "window closed (WM_QUIT)");
                 ExitProcess(0);
             }
             if (settings_dialog_message(&msg)) continue;

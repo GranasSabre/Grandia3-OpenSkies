@@ -16,6 +16,9 @@
 // Commands arrive in queue order on the renderer thread (gs_draw.cpp); the software rasterizer
 // keeps running in parallel and still serves local->host readbacks.
 #include "gs_gpu.h"
+#include <unordered_set>
+#define XXH_INLINE_ALL
+#include "../../third_party/xxhash/xxhash.h"
 #include "gs_drawstate.h"
 #include "gs_gpu_shaders.h"
 #include "gs_texrep.h"
@@ -42,6 +45,7 @@ static ID3D11Device* dev = nullptr;
 static ID3D11DeviceContext* ctx = nullptr;
 static u32* shadow = nullptr;
 static bool g_texrep_on = false;   // HD textures: dumping, or a texture pack exists
+bool g_pcsx2_names = false;      // --pcsx2-names: log the PCSX2 pack name of every texture once
 double g_hud_log_at = 0;
 bool g_hd_ab = false;              // --hd-ab: screenshot pairs with HD textures on/off
 static int g_last_ow = 0, g_last_oh = 0;  // size of the last presented picture (re-present)
@@ -491,7 +495,7 @@ bool init(int scale) {
         if (dd) dd->Release();
         log_write(LOG_GS, "gpu: HD texture budget %zu MB", REP_BUDGET >> 20);
     }
-    g_texrep_on = texrep::dumping() || texrep::have_pack();
+    g_texrep_on = texrep::dumping() || texrep::have_pack() || g_pcsx2_names;
     g_enabled = true;
     log_write(LOG_GS, "gpu: renderer active, internal resolution x%d", S);
     return true;
@@ -813,6 +817,7 @@ struct TexEntry {
     u64 data_hash = 0;
     u64 rep_inputs = ~0ull;    // palette/texture state the key below was computed for
     u64 rep_key = 0;
+    u64 px2_key = 0;           // PCSX2 pack name of the texture (0: not computed / no PCSX2 pack)
     u64 novel_frame = 0;       // last frame its content was new (movies: new every frame)
     int novel_run = 0;
 };
@@ -1254,6 +1259,107 @@ static u64 rep_key(const DrawState& ds, const TexEntry* e, int tfmt) {
     return k;
 }
 
+// --- PCSX2 texture pack names (GSTextureCache::HashCacheKey::Create in PCSX2): XXH3-64 over the GS
+// blocks of the texture in block-row order, or over the expanded texels (indices for palette formats,
+// RGBA with TEXA applied for 16/24 bit) when the texture is smaller than a block or the format does not
+// fill the 32 bits of its blocks; mip levels go into the same hash when the draw uses them.
+// The palette is hashed separately (its 16 or 256 entries as 32-bit colors).
+extern bool g_pcsx2_names;  // --pcsx2-names: log the PCSX2 name of every texture once
+static void px2_level(XXH3_state_t* st, const DrawState& ds, u32 tpsm, u32 tbp, u32 tbw, u32 tw, u32 th) {
+    int bw, bh;
+    psm_block_dims(tpsm, bw, bh);
+    bool full = tpsm == PSMCT32 || tpsm == PSMZ32 || tpsm == PSMT8 || tpsm == PSMT4;
+    if (full && (int)tw >= bw && (int)th >= bh) {
+        for (u32 by = 0; by < th; by += bh)
+            for (u32 bx = 0; bx < tw; bx += bw) XXH3_64bits_update(st, shadow + ((size_t)psm_block(tpsm, (int)bx, (int)by, tbp, tbw) << 6), 256);
+        return;
+    }
+    int bpp;
+    switch (tpsm) {
+    case PSMT8: case PSMT4: case PSMT8H: case PSMT4HL: case PSMT4HH: bpp = 1; break;
+    case PSMCT16: case PSMCT16S: case PSMZ16: case PSMZ16S: bpp = 2; break;
+    default: bpp = 4; break;
+    }
+    static std::vector<u8> buf;
+    static std::vector<u32> ex;
+    buf.resize((size_t)tw * th * bpp);
+    decode_blocks(tpsm, tbp, tbw, tw, th, buf.data(), bpp);
+    size_t n = (size_t)tw * th;
+    if (bpp == 1 || tpsm == PSMCT32 || tpsm == PSMZ32) {
+        XXH3_64bits_update(st, buf.data(), buf.size());
+        return;
+    }
+    ex.resize(n);
+    const u32* d32 = (const u32*)buf.data();
+    const u16* d16 = (const u16*)buf.data();
+    for (size_t i = 0; i < n; i++) {
+        if (bpp == 2) ex[i] = cpu_expand16(d16[i], ds);
+        else { u32 v = d32[i] & 0xFFFFFF; ex[i] = v | ((ds.aem && v == 0) ? 0 : ds.ta0) << 24; }
+    }
+    XXH3_64bits_update(st, ex.data(), n * 4);
+}
+
+static void px2_compute(const DrawState& ds, TexEntry* e, int tfmt) {
+    e->px2_key = 0;
+    if (!texrep::have_pcsx2() && !g_pcsx2_names) return;
+    u32 tpsm = ds.tpsm;
+    bool pal = tfmt == 3 || tfmt == 4;
+    u64 clut_hash = 0;
+    if (pal) {
+        bool c16 = ds.cpsm == PSMCT16 || ds.cpsm == PSMCT16S;
+        u32 n = tfmt == 3 ? 256 : 16, ent[256];
+        for (u32 i = 0; i < n; i++)
+            ent[i] = c16 ? cpu_expand16(g_clut[(i + ds.csa * 16) & 511] & 0xFFFF, ds) : g_clut[(i + (ds.csa & 15) * 16) & 255];
+        clut_hash = XXH3_64bits(ent, n * 4);
+    }
+    u32 fmt = (tpsm == PSMCT24 || tpsm == PSMZ24) ? 1 : (tpsm == PSMCT16 || tpsm == PSMCT16S || tpsm == PSMZ16 || tpsm == PSMZ16S) ? 2 : 0;
+    u32 nbits = (tpsm & 63) | (ds.tw & 15) << 6 | (ds.th & 15) << 10;
+    if (!pal && fmt > 0) nbits |= (ds.ta0 & 255) << 15 | (u32)(ds.aem & 1) << 23 | (ds.ta1 & 255) << 24;
+    XXH3_state_t st;
+    XXH3_64bits_reset(&st);
+    px2_level(&st, ds, tpsm, ds.tbp, ds.tbw, e->tw, e->th);
+    u64 base = XXH3_64bits_digest(&st);
+    u64 k = texrep::pcsx2_key(base, clut_hash, nbits);
+    // with the game's mip levels (PCSX2's hardware mipmapping hashes them into the base name)
+    u64 mipk = 0, miph = 0;
+    if (ds.mxl > 0 && ds.mmin >= 2 && ds.mmin <= 5 && !ds.mtba) {
+        for (int l = 1; l <= (int)std::min<u32>(ds.mxl, 6); l++) {
+            u64 m = l <= 3 ? ds.miptbp1 : ds.miptbp2;
+            int kk = (l - 1) % 3;
+            u32 tbp = bits(m, kk * 20, 14), tbw = bits(m, kk * 20 + 14, 6);
+            u32 w = std::max(1u, e->tw >> l), h = std::max(1u, e->th >> l);
+            px2_level(&st, ds, tpsm, tbp, tbw, w, h);
+        }
+        miph = XXH3_64bits_digest(&st);
+        mipk = texrep::pcsx2_key(miph, clut_hash, nbits);
+    }
+    e->px2_key = (mipk && texrep::has(mipk)) ? mipk : k;
+    if (g_pcsx2_names) {
+        static std::unordered_set<u64> seen;
+        if (seen.insert(k ^ mipk).second) {
+            char cl[24] = "";
+            if (pal) snprintf(cl, sizeof cl, "-%llx", (unsigned long long)clut_hash);
+            log_write(LOG_GS, "pcsx2 name %llx%s-%08x%s  mips %llx  (%ux%u psm %02x tbp %04x)%s", (unsigned long long)base, cl, nbits,
+                      texrep::has(k) ? " FOUND" : "", (unsigned long long)miph, e->tw, e->th, tpsm, ds.tbp,
+                      (mipk && texrep::has(mipk)) ? " FOUND(mips)" : "");
+        }
+    }
+}
+
+// block-compressed replacement -> RGBA8 (exact bytes: UNORM read and write)
+static const char* BCDEC_HLSL = R"(
+Texture2D<float4> bc_src : register(t0);
+RWTexture2D<float4> bc_dst : register(u0);
+[numthreads(8, 8, 1)]
+void cs_bcdecode(uint3 id : SV_DispatchThreadID) {
+    uint w, h;
+    bc_dst.GetDimensions(w, h);
+    if (id.x < w && id.y < h) bc_dst[id.xy] = bc_src.Load(int3(id.xy, 0));
+}
+)";
+static ID3D11ComputeShader* g_cs_bcdec = nullptr;
+static bool g_bcdec_tried = false;
+
 static void create_rep(Rep& r, const texrep::Image& img, u32 tw, u32 th, u64 key) {
     int k = img.w / (int)tw;
     if (k < 1 || k > 8 || img.w != k * (int)tw || img.h != k * (int)th) {
@@ -1270,14 +1376,53 @@ static void create_rep(Rep& r, const texrep::Image& img, u32 tw, u32 th, u64 key
     td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     td.SampleDesc.Count = 1;
     td.Usage = D3D11_USAGE_DEFAULT;
-    td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+    td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET | (img.dxgi ? D3D11_BIND_UNORDERED_ACCESS : 0);
     td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
-    if (FAILED(dev->CreateTexture2D(&td, nullptr, &r.tex)) || FAILED(dev->CreateShaderResourceView(r.tex, nullptr, &r.srv))) {
+    if (img.dxgi && !g_bcdec_tried) {
+        g_bcdec_tried = true;
+        ID3DBlob* b = nullptr;
+        if (compile(BCDEC_HLSL, "cs_bcdecode", "cs_5_0", &b)) {
+            dev->CreateComputeShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &g_cs_bcdec);
+            release(b);
+        }
+    }
+    if ((img.dxgi && !g_cs_bcdec) || FAILED(dev->CreateTexture2D(&td, nullptr, &r.tex)) ||
+        FAILED(dev->CreateShaderResourceView(r.tex, nullptr, &r.srv))) {
         release(r.tex);
         r.none = true;
         return;
     }
-    ctx->UpdateSubresource(r.tex, 0, nullptr, img.px.data(), img.w * 4, 0);
+    if (img.dxgi) {
+        D3D11_TEXTURE2D_DESC bd = td;
+        bd.MipLevels = 1;
+        bd.Format = (DXGI_FORMAT)img.dxgi;
+        bd.Usage = D3D11_USAGE_IMMUTABLE;
+        bd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        bd.MiscFlags = 0;
+        D3D11_SUBRESOURCE_DATA sd{};
+        sd.pSysMem = img.blocks.data();
+        sd.SysMemPitch = (UINT)((img.w + 3) / 4) * (img.dxgi == 71 ? 8 : 16);
+        ID3D11Texture2D* bt = nullptr;
+        ID3D11ShaderResourceView* bs = nullptr;
+        ID3D11UnorderedAccessView* uav = nullptr;
+        D3D11_UNORDERED_ACCESS_VIEW_DESC ud{};
+        ud.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        ud.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2D;
+        bool ok = SUCCEEDED(dev->CreateTexture2D(&bd, &sd, &bt)) && SUCCEEDED(dev->CreateShaderResourceView(bt, nullptr, &bs)) &&
+                  SUCCEEDED(dev->CreateUnorderedAccessView(r.tex, &ud, &uav));
+        if (ok) dispatch_util(g_cs_bcdec, bs, uav, 0, 0, img.w, img.h);
+        release(uav);
+        release(bs);
+        release(bt);
+        if (!ok) {
+            log_write(LOG_GS, "HD texture %016llx: compressed format %u not usable", (unsigned long long)key, img.dxgi);
+            release(r.srv);
+            release(r.tex);
+            r.none = true;
+            return;
+        }
+    } else
+        ctx->UpdateSubresource(r.tex, 0, nullptr, img.px.data(), img.w * 4, 0);
     ctx->GenerateMips(r.srv);
     st_rep_created++;
     r.k = k;
@@ -1293,6 +1438,7 @@ static void apply_texrep(const DrawState& ds, TexEntry* e, TexBind& tb) {
     if (in != e->rep_inputs) {
         e->rep_inputs = in;
         e->rep_key = rep_key(ds, e, tb.tfmt);
+        px2_compute(ds, e, tb.tfmt);
         if (texrep::dumping()) {
             if (!texrep::dumped(e->rep_key)) {
                 // movies and other per-frame content: new texels every frame, not worth dumping
@@ -1321,19 +1467,22 @@ static void apply_texrep(const DrawState& ds, TexEntry* e, TexBind& tb) {
             } else e->novel_run = 0;
         }
     }
-    if (!texrep::have_pack() || (!platform::config().hd_textures && !texrep::translated(e->rep_key))) return;
-    auto it = g_rep.find(e->rep_key);
+    // translated labels first, then a PCSX2 pack's image, then the port's own pack
+    u64 key = e->rep_key;
+    if (!texrep::translated(key) && e->px2_key && texrep::has(e->px2_key)) key = e->px2_key;
+    if (!texrep::have_pack() || (!platform::config().hd_textures && !texrep::translated(key))) return;
+    auto it = g_rep.find(key);
     if (it == g_rep.end()) {
         const texrep::Image* img = nullptr;
-        texrep::State st = texrep::lookup(e->rep_key, &img);
+        texrep::State st = texrep::lookup(key, &img);
         if (st == texrep::LOADING) return;
-        Rep& r = g_rep[e->rep_key];
+        Rep& r = g_rep[key];
         if (st == texrep::NONE) r.none = true;
         else {
-            create_rep(r, *img, e->tw, e->th, e->rep_key);
-            texrep::release(e->rep_key);
+            create_rep(r, *img, e->tw, e->th, key);
+            texrep::release(key);
         }
-        it = g_rep.find(e->rep_key);
+        it = g_rep.find(key);
     }
     Rep& r = it->second;
     if (r.none) return;

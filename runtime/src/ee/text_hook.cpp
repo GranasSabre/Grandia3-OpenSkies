@@ -66,6 +66,32 @@ static const Extra EXTRA_ES[] = {
 // the letters of the game language (chosen when the translation is loaded)
 static const Extra* g_extra = EXTRA;
 static size_t g_nextra = sizeof(EXTRA) / sizeof(EXTRA[0]);
+// which of them the language's texts contain: only those glyph slots are drawn over. The slots are
+// glyphs of the game font, and some are still in use - the shops show a stat going up or down with
+// 0xAB (+) and 0xAC (-), the slots of A grave and C cedilla (German showed them there).
+static bool g_use[32];
+static size_t g_first = 0;  // first used slot (re-patch check)
+static void choose_letters(const std::string& lang) {
+    std::string all;
+    for (const char* suf : {".tsv", "_sys.tsv"}) {
+        FILE* f = fopen((exe_dir() + "\\lang\\" + lang + suf).c_str(), "rb");
+        if (!f) continue;
+        char buf[65536];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, f)) > 0) all.append(buf, n);
+        fclose(f);
+    }
+    g_first = g_nextra;
+    for (size_t i = 0; i < g_nextra; i++) {
+        g_use[i] = all.empty() || all.find(g_extra[i].utf8) != std::string::npos;
+        if (g_use[i] && g_first == g_nextra) g_first = i;
+    }
+    if (g_first == g_nextra) g_first = 0;
+    std::string list;
+    for (size_t i = 0; i < g_nextra; i++)
+        if (g_use[i]) list += g_extra[i].utf8;
+    log_write(LOG_MAIN, "translation %s: extra letters %s", lang.c_str(), list.c_str());
+}
 
 // French accent templates: columns cx-2..cx+3 (cx = left of the two centre columns), '#' = ink
 static const char* accent_tpl(char accent, int kind, int row) {
@@ -137,6 +163,7 @@ static void load() {
         g_extra = EXTRA_ES;
         g_nextra = sizeof(EXTRA_ES) / sizeof(EXTRA_ES[0]);
     }
+    if (lang != "en") choose_letters(lang);
     std::string path = exe_dir() + "\\lang\\" + lang + ".tsv";
     FILE* f = lang == "en" ? nullptr : fopen(path.c_str(), "rb");
     if (f) {
@@ -183,6 +210,7 @@ static u8 g_patched[128];  // the first extra glyph as written (the game may rel
 static void make_glyphs(u32 tbl) {
     for (size_t n = 0; n < g_nextra; n++) {
         const Extra& e = g_extra[n];
+        if (!g_use[n]) continue;  // the game's own glyph stays (e.g. the shops' + and -)
         u8* dst = glyph_ptr(tbl, e.glyph);
         if (!dst) return;
         u8 tmp[128];
@@ -286,7 +314,7 @@ static void make_glyphs(u32 tbl) {
             memcpy(width_ptr(tbl, e.glyph), width_ptr(tbl, 'B' - 0x20), 2);
         }
     }
-    if (const u8* g = glyph_ptr(tbl, g_extra[0].glyph)) memcpy(g_patched, g, 128);
+    if (const u8* g = glyph_ptr(tbl, g_extra[g_first].glyph)) memcpy(g_patched, g, 128);
 }
 
 // called every few vertical blanks: find the font in EE RAM (after it was loaded) and keep it patched
@@ -299,7 +327,7 @@ void font_tick() {
         u8* t = mem::ee_ptr(g_font_tbl);
         if (t && memcmp(t, sig, 16) == 0) {
             // still there: re-patch if the game reloaded it
-            const u8* g = glyph_ptr(g_font_tbl, g_extra[0].glyph);
+            const u8* g = glyph_ptr(g_font_tbl, g_extra[g_first].glyph);
             if (g && memcmp(g, g_patched, 128) != 0) make_glyphs(g_font_tbl);
             return;
         }

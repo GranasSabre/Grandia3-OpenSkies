@@ -148,7 +148,7 @@ namespace kernel { extern bool g_dispatch_log; }
 namespace gs { extern bool g_gs_null; extern int g_gs_threads; extern double g_draw_stats_at; extern double g_log_draws_from; extern bool g_log_draws; extern double g_vram_dump_at; extern std::string g_vram_dump_path; }
 static bool g_watchdog_flag = false;
 namespace hw { extern bool g_poll_stats; }
-namespace gs { namespace gpu { extern bool g_no_uav_overlap, g_gpu_timing, g_no_batch_join, g_frame_hashes, g_gpu_profile; } }
+namespace gs { namespace gpu { extern bool g_no_uav_overlap, g_gpu_timing, g_no_batch_join, g_frame_hashes, g_gpu_profile, g_pcsx2_names; } }
 namespace kernel { extern bool g_trace_syscalls; extern bool g_watchdog; extern bool g_native_perf; }
 
 static DWORD WINAPI emu_thread(void*) {
@@ -186,7 +186,31 @@ static int g_gs_thread_flag = -1;
 namespace texthook { extern bool g_watch_msg; }  // --gs-thread=0/1 overrides the setting
 extern "C" { int g_ee_patch[8]; }
 
+// A crash used to end the game without a word (issue #20): write what happened into the log first.
+// Written without the log lock (the crash may have happened while it was held).
+static LONG WINAPI crash_filter(EXCEPTION_POINTERS* ep) {
+    static volatile LONG once = 0;
+    if (InterlockedExchange(&once, 1) || !g_logfile) return EXCEPTION_CONTINUE_SEARCH;
+    const EXCEPTION_RECORD* er = ep->ExceptionRecord;
+    char mod[MAX_PATH] = "?";
+    HMODULE hm = nullptr;
+    uintptr_t rva = 0;
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)er->ExceptionAddress, &hm) && hm) {
+        GetModuleFileNameA(hm, mod, sizeof(mod));
+        rva = (uintptr_t)er->ExceptionAddress - (uintptr_t)hm;
+    }
+    const char* m = strrchr(mod, '\\');
+    fprintf(g_logfile, "[CRASH] exception %08lx at %p (%s+0x%llx), thread %lu, info %llx %llx" "\n",
+            er->ExceptionCode, er->ExceptionAddress, m ? m + 1 : mod, (unsigned long long)rva, GetCurrentThreadId(),
+            er->NumberParameters > 0 ? (unsigned long long)er->ExceptionInformation[0] : 0ull,
+            er->NumberParameters > 1 ? (unsigned long long)er->ExceptionInformation[1] : 0ull);
+    fflush(g_logfile);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 int main(int argc, char** argv) {
+    SetUnhandledExceptionFilter(crash_filter);
     QueryPerformanceFrequency(&g_qpf);
     QueryPerformanceCounter(&g_qpc0);
     std::string dir = exe_dir();
@@ -252,6 +276,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-batch-join") gs::gpu::g_no_batch_join = true;
         else if (a == "--frame-hashes") gs::gpu::g_frame_hashes = true;
         else if (a == "--gpu-profile") gs::gpu::g_gpu_profile = true;
+        else if (a == "--pcsx2-names") gs::gpu::g_pcsx2_names = true;
         else if (a == "--poll-stats") hw::g_poll_stats = true;
         else if (a == "--gpu-timing") gs::gpu::g_gpu_timing = true;
         else if (a == "--text-log") { extern void texthook_set_log(bool); texthook_set_log(true); }
@@ -298,6 +323,14 @@ int main(int argc, char** argv) {
         }
         else if (a == "--vu-dump") { extern bool vu_dump_flag(); vu_dump_flag(); }
         else if (a.rfind("--draw-stats=", 0) == 0) gs::g_draw_stats_at = atof(a.c_str() + 13);
+        else if (a.rfind("--import-save=", 0) == 0) {
+            std::wstring msg, p(a.begin() + 14, a.end());
+            bool ok = platform::import_ps2_save(p, msg, nullptr);
+            std::string m8(msg.size() * 3 + 1, 0);
+            WideCharToMultiByte(CP_UTF8, 0, msg.c_str(), -1, m8.data(), (int)m8.size(), nullptr, nullptr);
+            log_write(LOG_MAIN, "import-save: %s: %s", ok ? "ok" : "failed", m8.c_str());
+            return ok ? 0 : 1;
+        }
         else if (a.rfind("--press=", 0) == 0) platform::add_autopress(a.substr(8));
         else if (a == "--log-draws") { extern bool gs_log_draws_flag; gs_log_draws_flag = true; }
         else if (a.rfind("--log-draws-from=", 0) == 0) { gs_log_draws_flag = true; gs::g_log_draws_from = atof(a.substr(17).c_str()); }

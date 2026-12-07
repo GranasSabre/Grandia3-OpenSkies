@@ -188,6 +188,13 @@ void build_items() {
     g_items.push_back({nullptr, [] { return std::wstring(L"System"); }, nullptr, true});
     g_items.push_back({L"Beim Start nach Updates suchen", [&c] { return onoff(c.update_check == 1); },
                        [&c](int) { c.update_check = c.update_check == 1 ? 0 : 1; }});
+    g_items.push_back({L"PS2-Spielstand importieren …", [] { return std::wstring(L"öffnen"); }, [](int dir) {
+                           if (dir != 0) return;
+                           std::wstring m = import_ps2_save_dialog(main_hwnd());
+                           std::lock_guard<std::mutex> lk(g_mu);
+                           if (!m.empty()) g_note = m;
+                           g_version++;
+                       }});
     g_items.push_back({L"Größe dieses Menüs", [&c] { return std::to_wstring(clampi(c.menu_size, 100, 200)) + L" %"; },
                        [&c](int dir) { c.menu_size = clampi(c.menu_size, 100, 200) + (dir < 0 ? -25 : 25); if (c.menu_size > 200) c.menu_size = 100; if (c.menu_size < 100) c.menu_size = 200; }});
     g_items.push_back({L"Disc wechseln (Neustart)", [&c] {
@@ -256,6 +263,7 @@ const wchar_t* item_help(const wchar_t* label) {
         {L"Vibration", L"Rüttelfunktion des Controllers."},
         {L"Tasten-/Controllerbelegung …", L"Öffnet das Fenster für die Tastatur- und Controllerbelegung."},
         {L"Beim Start nach Updates suchen", L"Fragt beim Start GitHub nach einer neuen Version. Über dich wird nichts gesendet."},
+        {L"PS2-Spielstand importieren …", L"Holt deinen Grandia-III-Spielstand (USA) von einer PCSX2-Speicherkarte (.ps2) oder aus einer .psu-/.max-Datei."},
         {L"Größe dieses Menüs", L"Macht dieses Menü größer oder kleiner."},
         {L"Disc wechseln (Neustart)", L"Startet das Spiel mit der anderen Disc neu."},
         {L"Zurück zum Spiel", L"Schließt das Menü (auch Esc, F1 oder Kreis)."},
@@ -419,6 +427,54 @@ void glow_text(HDC dc, const std::wstring& t, RECT r, UINT fmt, COLORREF fg, COL
     DrawTextW(dc, t.c_str(), -1, &r, fmt);
 }
 
+// savestate preview (savestates\slotN.bmp, written by the presenter right after a save), cached by
+// slot and file time
+struct Thumb {
+    int slot = -2;
+    u64 mtime = 0;
+    int w = 0, h = 0;
+    std::vector<u32> px;  // 0xAARRGGBB
+};
+const Thumb& slot_thumb(int slot) {
+    static Thumb t;
+    std::string p = ss::slot_path(slot);
+    p = p.substr(0, p.size() - 4) + ".bmp";
+    WIN32_FILE_ATTRIBUTE_DATA fa{};
+    u64 mt = GetFileAttributesExA(p.c_str(), GetFileExInfoStandard, &fa)
+                 ? ((u64)fa.ftLastWriteTime.dwHighDateTime << 32 | fa.ftLastWriteTime.dwLowDateTime) : 0;
+    if (t.slot == slot && t.mtime == mt) return t;
+    t.slot = slot;
+    t.mtime = mt;
+    t.w = t.h = 0;
+    t.px.clear();
+    if (!mt) return t;
+    FILE* f = fopen(p.c_str(), "rb");
+    if (!f) return t;
+    u8 hdr[54];
+    if (fread(hdr, 1, 54, f) == 54 && hdr[0] == 'B' && hdr[1] == 'M' && hdr[28] == 32) {
+        s32 w, h;
+        u32 off;
+        memcpy(&off, hdr + 10, 4);
+        memcpy(&w, hdr + 18, 4);
+        memcpy(&h, hdr + 22, 4);
+        bool flip = h > 0;
+        h = h < 0 ? -h : h;
+        if (w > 0 && w <= 2048 && h > 0 && h <= 2048) {
+            std::vector<u32> px((size_t)w * h);
+            fseek(f, (long)off, SEEK_SET);
+            if (fread(px.data(), 4, px.size(), f) == px.size()) {
+                t.w = w;
+                t.h = h;
+                t.px.resize(px.size());
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) t.px[(size_t)y * w + x] = px[(size_t)(flip ? h - 1 - y : y) * w + x] | 0xFF000000u;
+            }
+        }
+    }
+    fclose(f);
+    return t;
+}
+
 // GDI rendering of the menu at the requested height (BGRA, straight alpha): a title plaque, a row of
 // tab plaques (one per section), a panel with the items of the shown tab, a panel with help for the
 // selected item, the key hints
@@ -514,6 +570,44 @@ void render_locked() {
             return mix(0xE6E6E8, 0xB8B8BE, t);
         });
     }
+    // Savestates tab: preview of the chosen slot under its rows
+    RECT prev_r{0, 0, 0, 0}, cap_r{0, 0, 0, 0};
+    std::wstring prev_caption, prev_missing;
+    if (g_tab == 0 && vis - rows >= 4) {
+        int top = py0 + S(14 + rows * ROW + 10), bottom = py1 - S(14 + 40);
+        int ph = bottom - top, pw = ph * 16 / 9;
+        if (pw > W - S(120)) { pw = W - S(120); ph = pw * 9 / 16; }
+        int px0 = (W - pw) / 2;
+        prev_r = RECT{px0, top, px0 + pw, top + ph};
+        cap_r = RECT{S(40), top + ph + S(4), W - S(40), top + ph + S(40)};
+        int slot = config().state_slot;
+        std::string when;
+        bool exists = ss::slot_exists(slot, &when);
+        const Thumb& th = slot_thumb(slot);
+        prev_caption = L"Slot " + ss::slot_label(slot) + (exists ? L"  ·  " + std::wstring(when.begin(), when.end()) : std::wstring(platform::tr(L"  (leer)")));
+        rr_solid(cv, (float)px0 - 4 * fs, (float)top - 4 * fs, (float)pw + 8 * fs, (float)ph + 8 * fs, 6 * fs, 0x3C3A26, 0.95f);
+        rr_solid(cv, (float)px0 - 2 * fs, (float)top - 2 * fs, (float)pw + 4 * fs, (float)ph + 4 * fs, 5 * fs, 0xB4AE72, 0.95f);
+        if (exists && th.w > 0) {
+            // picture fitted into the box (bilinear), letterboxed on dark ground
+            float k = std::min((float)pw / th.w, (float)ph / th.h);
+            int dw = (int)(th.w * k), dh = (int)(th.h * k), dx = px0 + (pw - dw) / 2, dy = top + (ph - dh) / 2;
+            rr_solid(cv, (float)px0, (float)top, (float)pw, (float)ph, 3 * fs, 0x0C1020, 1.0f);
+            for (int y = 0; y < dh; y++)
+                for (int x = 0; x < dw; x++) {
+                    float sx = (x + 0.5f) / k - 0.5f, sy = (y + 0.5f) / k - 0.5f;
+                    int ix = std::max(0, std::min(th.w - 2, (int)sx)), iy = std::max(0, std::min(th.h - 2, (int)sy));
+                    float fx = std::min(1.0f, std::max(0.0f, sx - ix)), fy = std::min(1.0f, std::max(0.0f, sy - iy));
+                    u32 a = th.px[(size_t)iy * th.w + ix], b = th.px[(size_t)iy * th.w + ix + 1];
+                    u32 c = th.px[(size_t)(iy + 1) * th.w + ix], d = th.px[(size_t)(iy + 1) * th.w + ix + 1];
+                    u32 v = mix(mix(a, b, fx), mix(c, d, fx), fy);
+                    int X = dx + x, Y = dy + y;
+                    if (X >= 0 && X < W && Y >= 0 && Y < H) cv.p[(size_t)Y * W + X] = 0xFF000000u | v;
+                }
+        } else {
+            rr_solid(cv, (float)px0, (float)top, (float)pw, (float)ph, 3 * fs, 0x2A2C3A, 0.9f);
+            prev_missing = exists ? platform::tr(L"Kein Vorschaubild (Savestate von einer älteren Version)") : platform::tr(L"Noch kein Savestate in diesem Slot");
+        }
+    }
     panel(cv, (float)S(12), (float)hy0, (float)(W - S(24)), (float)(hy1 - hy0), fs);
     rr_solid(cv, (float)S(60), (float)ky0, (float)(W - S(120)), (float)(ky1 - ky0), (ky1 - ky0) / 2.0f, 0x10121C, 0.62f);
 
@@ -556,6 +650,11 @@ void render_locked() {
             RECT vr{W - S(360), y, W - S(52), y + S(ROW)};
             glow_text(dc, v, vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE, sel ? RGB(150, 40, 10) : VALUE, GLOW, S(1.2));
         }
+    }
+    if (!prev_caption.empty()) {
+        SelectObject(dc, fhelp);
+        glow_text(dc, prev_caption, cap_r, DT_CENTER | DT_VCENTER | DT_SINGLELINE, NAVY, GLOW, S(1.2));
+        if (!prev_missing.empty()) glow_text(dc, prev_missing, prev_r, DT_CENTER | DT_VCENTER | DT_SINGLELINE, RGB(200, 205, 220), RGB(20, 22, 34), S(1));
     }
     SelectObject(dc, fhelp);
     std::wstring help = g_note.empty() ? platform::tr(item_help(g_items[g_sel].label)) : platform::tr(g_note);

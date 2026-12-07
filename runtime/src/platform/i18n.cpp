@@ -252,6 +252,23 @@ static const wchar_t* const TEXTS[][2] = {
     {L"Schließt das Menü (auch Esc, F1 oder Kreis).", L"Closes the menu (also Esc, F1 or circle)."},
     {L"Beendet das Spiel. Vorher speichern!", L"Quits the game. Save first!"},
     {L"L1/R1 oder Q/E: Reiter    ↑↓ Auswahl    ←→ ändern    Kreuz/Enter: auswählen    Kreis/Esc/F1: schließen", L"L1/R1 or Q/E: tabs    ↑↓ select    ←→ change    Cross/Enter: choose    Circle/Esc/F1: close"},
+    {L"PS2-Spielstand importieren …", L"Import PS2 save …"},
+    {L"PS2-Spielstand importieren", L"Import PS2 save"},
+    {L"Holt deinen Grandia-III-Spielstand (USA) von einer PCSX2-Speicherkarte (.ps2) oder aus einer .psu-/.max-Datei.", L"Brings your Grandia III (USA) save over from a PCSX2 memory card (.ps2) or a .psu / .max file."},
+    {L"PS2-Spielstände", L"PS2 saves"},
+    {L"Alle Dateien", L"All files"},
+    {L"Die Datei lässt sich nicht lesen.", L"The file cannot be read."},
+    {L"Kein PS2-Spielstand erkannt (unterstützt: .ps2-Speicherkarte von PCSX2, .psu, .max).", L"No PS2 save found (supported: PCSX2 .ps2 memory card, .psu, .max)."},
+    {L"Gefunden wurde nur ein Spielstand einer anderen Fassung (nicht USA); der passt nicht zu diesem Port.", L"Only a save of another version (not USA) was found; it does not fit this port."},
+    {L"In der Datei ist kein Spielstand von Grandia III (USA, SLUS-21334).", L"There is no Grandia III (USA, SLUS-21334) save in this file."},
+    {L"Auf der Speicherkarte des Spiels liegt schon ein Grandia-III-Spielstand.", L"The game's memory card already holds a Grandia III save."},
+    {L"Durch den importierten ersetzen? Der bisherige wird in memcards\\backup gesichert.", L"Replace it with the imported one? The current one is kept in memcards\\backup."},
+    {L"Import abgebrochen.", L"Import cancelled."},
+    {L"Der bisherige Spielstand ließ sich nicht sichern; nichts wurde geändert.", L"The current save could not be backed up; nothing was changed."},
+    {L"Der Ordner auf der Speicherkarte ließ sich nicht anlegen.", L"The folder on the memory card could not be created."},
+    {L"Spielstand importiert. Im Titelmenü „Laden“ wählen.", L"Save imported. Choose \"Load\" on the title screen."},
+    {L"Kein Vorschaubild (Savestate von einer älteren Version)", L"No preview (savestate from an older version)"},
+    {L"Noch kein Savestate in diesem Slot", L"No savestate in this slot yet"},
 };
 
 bool ui_german() { return config().language == "de"; }

@@ -148,6 +148,9 @@ void pad_rumble(float small, float large);
 const u32 PAD_GUIDE = 0x0400;
 void default_input(Config& c);
 void open_settings(HWND__* parent);
+void request_thumbnail(const std::string& path);  // the next presented game picture, small, as a BMP (savestate preview)
+std::wstring import_ps2_save_dialog(HWND__* owner);  // save_import.cpp: file dialog + import, message for the player
+bool import_ps2_save(const std::wstring& path, std::wstring& msg, HWND__* owner);
 
 // in-game settings menu (overlay.cpp)
 bool overlay_open();

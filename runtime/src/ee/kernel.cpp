@@ -85,7 +85,9 @@ static void frame_rate_option() {
         if (++win_vb >= 60) {
             u64 f = gs::flip_count(), ic = ipu::command_count(), sc = ::cdvd::sectors_read();
             int flips = (int)(f - win_flips);
-            bool skip = ic != win_ipu || sc - win_sect > 64 || flips < 20;
+            // fast forward / cutscene skip: emulated time runs ahead of what can be shown, not judged
+            // (it used to send the game to 30 fps for up to minutes after letting go of Tab)
+            bool skip = ic != win_ipu || sc - win_sect > 64 || flips < 20 || platform::fast_forward() || platform::skip_active();
             win_flips = f; win_ipu = ic; win_sect = sc; win_vb = 0;
             if (skip) bad = -2;  // and the two seconds after it
             else if (flips <= 54) bad++;
@@ -343,6 +345,33 @@ static void dispatch_log_tick() {
     g_dhist.clear();
 }
 
+// battle sublayers (BTL/*.DAT code at 0x3AF180) used last, most recent first
+static const ModIndex* g_recent_sub[8] = {};
+static void note_sub(const ModIndex* m) {
+    if (m->info->name[0] != 's' || g_recent_sub[0] == m) return;
+    int i = 0;
+    while (i < 7 && g_recent_sub[i] != m) i++;
+    memmove(&g_recent_sub[1], &g_recent_sub[0], sizeof(g_recent_sub[0]) * i);
+    g_recent_sub[0] = m;
+}
+
+// A call into sublayer code that is no longer in memory: a callback of the previous skill (Malc ruins
+// boss, disc 2: its shape change's end handler 0x3AF9A0 of Z690S3 is called after the next skill's
+// code was already read over it - the port's disc reads finish long before the PS2's did, so on the
+// console the old code was still there). Run it from the most recently used sublayer that has it.
+static EEFunc lookup_stale(u32 addr) {
+    addr &= 0x1FFFFFFF;
+    for (const ModIndex* m : g_recent_sub) {
+        if (!m) break;
+        auto it = m->by_addr.find(addr);
+        if (it == m->by_addr.end()) continue;
+        static std::unordered_map<u32, int> warned;
+        if (warned[addr]++ == 0) log_write(LOG_KERNEL, "ee_call: %08x no longer in memory, run from the recently used module %s", addr, m->info->name);
+        return it->second->fn;
+    }
+    return nullptr;
+}
+
 EEFunc lookup_func(u32 addr) {
     addr &= 0x1FFFFFFF;
     if (g_dispatch_log) g_dhist[addr]++;
@@ -357,6 +386,7 @@ EEFunc lookup_func(u32 addr) {
         auto it = h->by_addr.find(addr);
         if (it != h->by_addr.end() && module_matches(*h, it->second)) {
             count_dispatch(h);
+            note_sub(h);
             return it->second->fn;
         }
     }
@@ -368,6 +398,7 @@ EEFunc lookup_func(u32 addr) {
             memmove(&last_hit[1], &last_hit[0], sizeof(last_hit[0]) * 3);
             last_hit[0] = &m;
             count_dispatch(&m);
+            note_sub(&m);
             return it->second->fn;
         }
     }
@@ -419,6 +450,7 @@ using namespace kernel;
 
 extern "C" void ee_call(EEContext* c, uint32_t addr) {
     EEFunc f = lookup_func(addr);
+    if (!f) f = lookup_stale(addr);
     if (!f) {
         log_write(LOG_KERNEL, "ee_call: no function at %08x (ra=%08x, cur_func=%08x)", addr, c->r[31].uw[0], c->cur_func);
         describe_addr(addr);

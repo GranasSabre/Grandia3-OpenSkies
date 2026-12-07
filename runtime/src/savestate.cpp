@@ -260,6 +260,12 @@ void do_save() {
     h.raw_size = payload->size();
     double t1 = host_time_sec();
     log_write(LOG_MAIN, "savestate: slot %d captured (%.1f MB, %.0f ms)", slot, payload->size() / 1048576.0, (t1 - t0) * 1000);
+#ifdef _WIN32
+    {
+        std::string tp = slot_path(slot);
+        platform::request_thumbnail(tp.substr(0, tp.size() - 4) + ".bmp");  // slotN.bmp: preview in the F1 menu
+    }
+#endif
     // compression and writing run beside the emulation
     g_writing = true;
     std::thread([payload, sig, h, slot, quiet]() mutable {
