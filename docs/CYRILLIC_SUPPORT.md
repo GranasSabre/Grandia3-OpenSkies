@@ -187,3 +187,28 @@ Finish by building with the project's normal toolchain and checking new messages
 in game: mixed Latin/Cyrillic text, all letters, battle tutorial, shop signs,
 field-menu Yu, multiple dialogue pages and subtitles. Automated layout and loader
 checks do not replace visual validation of the complete game renderer.
+
+### Recorded validation
+
+The implementation at source revision
+`29dd80f0130a3c1be0685ba560db48f0537162e3` passed 109 tests across the seven
+suites listed above, including the generated-game field and battle regressions
+and the Windows texture-loader tests under Wine with ANSI code page 1252.
+The compatibility tests exercise the existing EN/DE/FR/ES encoding paths,
+selective extra-letter patching, shop signs and shadow-bank preservation.
+
+Translation validation accepted all 13,859 editing groups and 17,029 destination
+records. Export to a temporary directory reproduced all five checked-in Russian
+runtime TSVs byte for byte. Regenerating the font with the bundled Source Sans 3
+Medium and Pillow 13.0.0 reproduced both the C++ header and Python metrics
+exactly.
+
+A complete Windows x64 cross-build with LLVM-MinGW 20261202 on Linux succeeded.
+The fork maintainer then launched that executable from the local
+`build/release` directory and reported that the game worked correctly. This is
+a general manual play check of the tested build, supplementing the automated
+encoding, layout and texture-loader regressions.
+
+The tested executable has SHA-256
+`0d2c8317bd0e89f5aff38448ad8a945b395db919d6f5544b7e0f27c350cef367`.
+Build output and generated game sources remain local and are excluded from Git.
