@@ -18,7 +18,7 @@
 namespace gs {
 namespace texrep {
 
-static std::string g_rep_dir, g_dump_dir;
+static std::wstring g_rep_dir, g_dump_dir;
 static bool g_dump = false;
 static std::unordered_map<u64, std::wstring> g_files;  // replacement key -> file (read-only after init)
 
@@ -56,11 +56,36 @@ u64 hash(const void* data, size_t bytes, u64 seed) {
     return h;
 }
 
-static std::wstring widen(const std::string& s) {
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
-    std::wstring w(n > 0 ? n - 1 : 0, L'\0');
-    if (n > 1) MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &w[0], n);
-    return w;
+// exe_dir() uses GetModuleFileNameA (the Windows ANSI code page), not UTF-8.
+// Keep texture paths in UTF-16 from discovery through WIC and dump-file I/O.
+static std::wstring image_exe_dir() {
+    std::wstring path(MAX_PATH, L'\0');
+    for (;;) {
+        DWORD n = GetModuleFileNameW(nullptr, path.data(), (DWORD)path.size());
+        if (!n) {
+            log_write(LOG_MAIN, "texrep: cannot get executable path (Win32 error %lu)", GetLastError());
+            return {};
+        }
+        if (n < path.size()) {
+            path.resize(n);
+            size_t slash = path.find_last_of(L"\\/");
+            if (slash != std::wstring::npos) return path.substr(0, slash);
+            log_write(LOG_MAIN, "texrep: executable path has no directory");
+            return {};
+        }
+        if (path.size() >= 32768) {
+            log_write(LOG_MAIN, "texrep: executable path is too long");
+            return {};
+        }
+        path.resize(path.size() * 2);
+    }
+}
+
+static std::string path_utf8(const std::wstring& path) {
+    int n = WideCharToMultiByte(CP_UTF8, 0, path.data(), (int)path.size(), nullptr, 0, nullptr, nullptr);
+    std::string text(n, '\0');
+    if (n) WideCharToMultiByte(CP_UTF8, 0, path.data(), (int)path.size(), text.data(), n, nullptr, nullptr);
+    return text;
 }
 
 static bool parse_key(const wchar_t* name, u64& key) {
@@ -191,7 +216,12 @@ static bool load_dds(const std::wstring& path, Image& img) {
 static void scan(const std::wstring& dir, int depth, bool replacements) {
     WIN32_FIND_DATAW fd;
     HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
-    if (h == INVALID_HANDLE_VALUE) return;
+    if (h == INVALID_HANDLE_VALUE) {
+        DWORD error = GetLastError();
+        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+            log_write(LOG_MAIN, "texrep: cannot scan %s (Win32 error %lu)", path_utf8(dir).c_str(), error);
+        return;
+    }
     do {
         if (fd.cFileName[0] == L'.') continue;
         std::wstring path = dir + L"\\" + fd.cFileName;
@@ -318,19 +348,19 @@ static void worker() {
             std::lock_guard<std::mutex> lk(g_mu);
             g_ready[j.key] = std::move(img);
         } else {
-            char name[32];
-            snprintf(name, sizeof name, "\\%016llx.png", (unsigned long long)j.key);
+            wchar_t name[32];
+            swprintf(name, 32, L"\\%016llx.png", (unsigned long long)j.key);
             if (!j.raw.empty()) {
-                char bn[32];
-                snprintf(bn, sizeof bn, "\\%016llx.bin", (unsigned long long)j.key);
-                if (FILE* f = fopen((g_dump_dir + bn).c_str(), "wb")) {
+                wchar_t bn[32];
+                swprintf(bn, 32, L"\\%016llx.bin", (unsigned long long)j.key);
+                if (FILE* f = _wfopen((g_dump_dir + bn).c_str(), L"wb")) {
                     fwrite(j.raw.data(), 1, j.raw.size(), f);
                     fclose(f);
                 }
             }
-            if (save_png(widen(g_dump_dir + name), j.w, j.h, j.px)) {
+            if (save_png(g_dump_dir + name, j.w, j.h, j.px)) {
                 std::lock_guard<std::mutex> lk(g_index_mu);
-                if (!index) index = fopen((g_dump_dir + "\\index.txt").c_str(), "a");
+                if (!index) index = _wfopen((g_dump_dir + L"\\index.txt").c_str(), L"a");
                 if (index) {
                     fprintf(index, "%016llx %dx%d %s\n", (unsigned long long)j.key, j.w, j.h, j.info.c_str());
                     fflush(index);
@@ -341,20 +371,22 @@ static void worker() {
 }
 
 void init(bool dump) {
-    g_rep_dir = exe_dir() + "\\textures";
-    g_dump_dir = exe_dir() + "\\texdump";
+    const std::wstring dir = image_exe_dir();
+    if (dir.empty()) return;
+    g_rep_dir = dir + L"\\textures";
+    g_dump_dir = dir + L"\\texdump";
     g_dump = dump;
     // translated labels (lang\<code>_tex) win over the HD textures; English keeps the originals.
     // lang\all_tex: the port's own images for every language (the title screen's "Open Skies"); like
     // the translated ones they win over the HD textures and stay when those are switched off.
     const std::string lang = platform::config().language;
-    if (lang != "en") scan(widen(exe_dir() + "\\lang\\" + lang + "_tex"), 0, true);
-    scan(widen(exe_dir() + "\\lang\\all_tex"), 0, true);  // emplace keeps a translated image
+    if (lang != "en") scan(dir + L"\\lang\\" + std::wstring(lang.begin(), lang.end()) + L"_tex", 0, true);
+    scan(dir + L"\\lang\\all_tex", 0, true);  // emplace keeps a translated image
     for (auto& [k, f] : g_files) g_lang.insert(k);
-    scan(widen(g_rep_dir), 0, true);  // emplace keeps the translated images
+    scan(g_rep_dir, 0, true);  // emplace keeps the translated images
     if (dump) {
-        CreateDirectoryW(widen(g_dump_dir).c_str(), nullptr);
-        scan(widen(g_dump_dir), 0, false);
+        CreateDirectoryW(g_dump_dir.c_str(), nullptr);
+        scan(g_dump_dir, 0, false);
     }
     for (auto& [k, f] : g_files) g_dumped.insert(k);
     if (!g_files.empty() || dump) {
