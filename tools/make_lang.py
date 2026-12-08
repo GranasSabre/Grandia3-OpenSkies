@@ -8,8 +8,11 @@
 import glob, os, sys
 import scnr_text as S
 
-from letters import BASE as GERMAN, normalize
+from letters import BASE as GERMAN, G3_LANG, normalize
+from ru_encoding import ALPHABET as RUSSIAN, EXTRA_GLYPHS, GLYPHS, pair_bytes
+from ru_font_metrics import METRICS_BY_GLYPH
 MAX_W, MAX_LINES = 256, 4
+RUSSIAN_PAIR_LEADS = {pair_bytes(ch)[0] for ch in RUSSIAN}
 
 
 def fnv(b):
@@ -20,13 +23,16 @@ def fnv(b):
 
 
 def controls(raw):
-    """control sequences; page breaks (07 + 0E speaker) are left out: translations may add pages"""
+    """control sequences; page breaks (07 + 0E speaker) and added Russian glyph pairs are ignored"""
     c = [b for kind, b in S.tokens(raw) if kind == 'c']
-    return [x for i, x in enumerate(c) if x[0] != 0x07 and not (x[0] == 0x0E and i and c[i - 1][0] == 0x07)]
+    return [x for i, x in enumerate(c)
+            if x[0] != 0x07
+            and not (x[0] == 0x0E and i and c[i - 1][0] == 0x07)
+            and not (G3_LANG == 'ru' and len(x) == 2 and x[1] == 0xF0 and x[0] in RUSSIAN_PAIR_LEADS)]
 
 
 def encode(txt):
-    """like the runtime: \\n, {hex}, space; German letters measured as their base letters"""
+    """Like the runtime: \\n and {hex}; RU German fallback uses its mapped font slots."""
     out, i, txt = bytearray(), 0, normalize(txt)
     while i < len(txt):
         if txt.startswith('\\n', i):
@@ -34,6 +40,10 @@ def encode(txt):
         if txt[i] == '{':
             e = txt.index('}', i)
             out += bytes.fromhex(txt[i + 1:e]); i = e + 1; continue
+        if G3_LANG == 'ru' and txt[i] in RUSSIAN:
+            out += pair_bytes(txt[i]); i += 1; continue
+        if G3_LANG == 'ru' and txt[i] in EXTRA_GLYPHS:
+            out.append(EXTRA_GLYPHS[txt[i]] + 0x40); i += 1; continue
         ch = GERMAN.get(txt[i], txt[i])
         if ch in '„“”':
             ch = '"'
@@ -54,13 +64,21 @@ def pages(raw, wt):
             if b[0] == 0x07:
                 res.append((max(w, lw), lines)); lw = w = 0; lines = 1
             elif len(b) == 2 and b[1] >= 0xF0:
-                lw += 13
+                glyph = b[0] + 0x90
+                if G3_LANG == 'ru' and b[1] == 0xF0 and b[0] in RUSSIAN_PAIR_LEADS:
+                    lw += METRICS_BY_GLYPH[glyph][1] + 1
+                else:
+                    lw += 13
             continue
         for x in b:
             if x == 8:
                 w = max(w, lw); lw = 0; lines += 1
             elif x >= 0x40:
-                lw += wt[(x - 0x40) * 2 + 1] + 1
+                glyph = x - 0x40
+                if G3_LANG == 'ru' and glyph in METRICS_BY_GLYPH:
+                    lw += METRICS_BY_GLYPH[glyph][1] + 1
+                else:
+                    lw += wt[glyph * 2 + 1] + 1
     res.append((max(w, lw), lines))
     return res
 
@@ -87,7 +105,8 @@ def check(key, txt, orig, wt):
         return ['unknown key']
     enc = encode(txt)
     probs = []
-    bad = sorted({c for c in normalize(txt) if ord(c) > 126 and c not in GERMAN and c not in '„“”–—…'})
+    allowed = set(RUSSIAN) | set(GERMAN) if G3_LANG == 'ru' else GERMAN
+    bad = sorted({c for c in normalize(txt) if ord(c) > 126 and c not in allowed and c not in '„“”–—…'})
     if bad:
         probs.append('characters missing in the font: %s' % ' '.join(bad))
     if controls(enc) != controls(raw):

@@ -16,7 +16,9 @@ REGIONS = [  # (name, start, end, kind): strings ending in 0000 / text runs insi
     ('advice', 0x27710, 0x27A60, 'str'),
     ('tutorial', 0x2B400, 0x2CC00, 'script'),
 ]
-from letters import CODE as DE, normalize
+from letters import CODE as DE, G3_LANG, normalize
+from ru_encoding import ALPHABET as RUSSIAN, pair_bytes
+from ru_font_metrics import METRICS, METRICS_BY_GLYPH
 
 
 def fnv32(b):
@@ -64,6 +66,9 @@ def encode(s):
             i = e + 1
         elif ch == ' ':
             out.append(0x80)
+            i += 1
+        elif G3_LANG == 'ru' and ch in RUSSIAN:
+            out += pair_bytes(ch)
             i += 1
         elif ch in DE:
             out.append(DE[ch])
@@ -117,8 +122,19 @@ def width(s, wt, name_w=60):
             w += 10
         else:
             for ch in part:
+                if G3_LANG == 'ru' and ch in METRICS:
+                    w += METRICS[ch][2] + 1
+                    continue
                 c = DE.get(ch, 0x80 if ch == ' ' else ord(ch))
-                w += wt[c - 0x20] if 0x20 <= c < 0x20 + len(wt) else 10
+                glyph = c - 0x20
+                if G3_LANG == 'ru' and glyph in METRICS_BY_GLYPH:
+                    w += METRICS_BY_GLYPH[glyph][1] + 1
+                else:
+                    # Keep the existing estimate for other languages; RU uses generated metrics.
+                    if G3_LANG == 'ru':
+                        w += wt[glyph * 2 + 1] + 1 if 0x20 <= c < 0x20 + len(wt) // 2 else 10
+                    else:
+                        w += wt[c - 0x20] if 0x20 <= c < 0x20 + len(wt) else 10
     return w
 
 

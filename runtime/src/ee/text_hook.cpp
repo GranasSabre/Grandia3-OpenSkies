@@ -12,6 +12,7 @@
 #include "../memory.h"
 #include "../platform/platform.h"
 #include "ee_recomp.h"
+#include "ru_glyph_data.h"
 #include <cstring>
 #include <string>
 #include <unordered_map>
@@ -26,6 +27,7 @@ namespace texthook {
 
 static std::unordered_map<u64, std::vector<u8>> g_tr;
 static bool g_loaded = false;
+static bool g_ru = false;  // Cyrillic patches are enabled only for the Russian language.
 static bool g_log_texts = false;
 bool g_watch_msg = false;          // --watch-msg (analysis): log the code reading each message   // --text-log: every message seen goes to lang/seen.tsv
 static FILE* g_seen = nullptr;
@@ -133,10 +135,24 @@ static std::vector<u8> encode(const std::string& s) {
         if (ch == ' ') { out.push_back(0xA0); i++; continue; }
         if (ch < 0x80) { out.push_back((u8)(ch + 0x20)); i++; continue; }
         bool done = false;
-        for (size_t x = 0; x < g_nextra; x++) {
-            const Extra& e = g_extra[x];
-            size_t n = strlen(e.utf8);
-            if (s.compare(i, n, e.utf8) == 0) { out.push_back((u8)(e.glyph + 0x40)); i += n; done = true; break; }
+        if (g_ru) {
+            for (size_t x = 0; x < ru_glyphs::COUNT; x++) {
+                const ru_glyphs::Glyph& e = ru_glyphs::TABLE[x];
+                if (s.compare(i, 2, e.utf8) == 0) {
+                    out.push_back((u8)(e.glyph - 0x90));
+                    out.push_back(0xF0);
+                    i += 2;
+                    done = true;
+                    break;
+                }
+            }
+        }
+        if (!done) {
+            for (size_t x = 0; x < g_nextra; x++) {
+                const Extra& e = g_extra[x];
+                size_t n = strlen(e.utf8);
+                if (s.compare(i, n, e.utf8) == 0) { out.push_back((u8)(e.glyph + 0x40)); i += n; done = true; break; }
+            }
         }
         if (!done) {
             // typographic quotes/dashes -> ASCII
@@ -159,6 +175,7 @@ static void load() {
     g_loaded = true;
     // the game's own text is English: other languages come from lang\<code>.tsv
     std::string lang = platform::config().language;
+    g_ru = lang == "ru";
     if (lang == "es") {
         g_extra = EXTRA_ES;
         g_nextra = sizeof(EXTRA_ES) / sizeof(EXTRA_ES[0]);
@@ -190,6 +207,60 @@ static u32 g_font_tbl = 0;   // EE address of the width table (0: not found yet)
 static inline u8* glyph_ptr(u32 tbl, int g) { return mem::ee_ptr(tbl + 0x380 + (u32)g * 128); }
 static inline u8* width_ptr(u32 tbl, int g) { return mem::ee_ptr(tbl + (u32)g * 2); }
 
+// Each font has a 0x20-byte header, 0x380 bytes of metrics and 448 cells.
+// The next bank starts on a 128-byte boundary: align(0x3a0 + 448 * 128).
+static const u32 SHADOW_FONT_DELTA = 0xE400;
+static inline u8* shadow_glyph_ptr(u32 tbl, int g) {
+    return mem::ee_ptr(tbl + SHADOW_FONT_DELTA + 0x380 + (u32)g * 32);
+}
+
+static bool font_header_matches(u32 addr, bool shadow) {
+    if (addr > mem::RAM_SIZE - 0x20) return false;
+    const u8* p = mem::ee_ptr(addr);
+    const u8 header[20] = {
+        0xa0, 0x03, 0, 0, 0x20, 0, 0, 0, 0xc0, 0x01, 0x10, 0x01,
+        0x20, 0, (u8)(shadow ? 32 : 128), 0,
+        (u8)(shadow ? 8 : 16), (u8)(shadow ? 8 : 16), 2, 2
+    };
+    return p && memcmp(p, header, sizeof(header)) == 0;
+}
+
+static bool font_tables_valid(u32 tbl) {
+    // Both complete banks must fit, not just their recognizable headers.
+    return tbl >= 0x20 && tbl <= mem::RAM_SIZE - SHADOW_FONT_DELTA - 0x380 - 448 * 32 &&
+        font_header_matches(tbl - 0x20, false) &&
+        font_header_matches(tbl - 0x20 + SHADOW_FONT_DELTA, true);
+}
+
+// GR3 resource 0x150000 also holds a standalone metric table (subfile 3).
+// Battle/system text uses it instead of the metrics beside the bitmap bank.
+// Resolve the aligned subfiles from their directory, not an absolute EE address;
+// validate the resource before writing outside the two recognized font banks.
+static u32 system_width_table(u32 tbl) {
+    if (tbl < 0x120 || !font_tables_valid(tbl)) return 0;
+    const u32 resource = tbl - 0x120;
+    if (resource > mem::RAM_SIZE - 0x100) return 0;
+    const u8* directory = mem::ee_ptr(resource);
+    if (!directory) return 0;
+    auto word = [&](u32 offset) {
+        u32 value;
+        memcpy(&value, directory + offset, sizeof(value));
+        return value;
+    };
+    if (word(0) != 0x150000 || word(16) != 0x80 || word(20) != 4) return 0;
+    const u32 length = word(4);
+    if (length < 0x100 || length > mem::RAM_SIZE - resource) return 0;
+    u32 offset = 0x100;
+    for (unsigned i = 0; i < 4; ++i) {
+        const u32 size = word(0x80 + 4 * i);
+        if (!size || (i == 0 && size != 0xE3A0) || (i == 1 && size != 0x3BA0) ||
+            (i == 3 && size != 0x380) || offset > length || size > length - offset) return 0;
+        if (i == 3) return resource + offset;
+        offset = (offset + size + 0x7F) & ~0x7Fu;
+    }
+    return 0;
+}
+
 static void put(u8* gl, int x, int y, int v) {
     if (x < 0 || x > 15 || y < 0 || y > 15) return;
     u8& b = gl[y * 8 + x / 2];
@@ -207,7 +278,36 @@ static const char* SZ[16] = {
 
 static u8 g_patched[128];  // the first extra glyph as written (the game may reload its font)
 
+static void patch_ru_font_glyph(u32 tbl, const ru_glyphs::FontGlyph& e, int glyph) {
+    u8* dst = glyph_ptr(tbl, glyph);
+    if (!dst) return;
+    memcpy(dst, e.bitmap, 128);
+    const u8 wd[2] = {(u8)e.offset, e.advance};
+    memcpy(width_ptr(tbl, glyph), wd, 2);
+    if (u32 system = system_width_table(tbl)) memcpy(width_ptr(system, glyph), wd, 2);
+    if (font_header_matches(tbl - 0x20 + SHADOW_FONT_DELTA, true)) {
+        if (u8* shadow = shadow_glyph_ptr(tbl, glyph)) memcpy(shadow, e.shadow, 32);
+    }
+}
+
+// RU has its own complete font; retain selective DE/FR/ES slot patching below.
+static void make_ru_glyphs(u32 tbl) {
+    for (const auto& e : ru_glyphs::TABLE)
+        for (unsigned copy = 0; copy < 2; ++copy)
+            patch_ru_font_glyph(tbl, {e.glyph, e.offset, e.advance, e.bitmap, e.shadow}, e.glyph + copy * 0x20);
+    // A duplicate SJIS code may resolve to an alternate cell in field menus.
+    for (unsigned i = 0; i < ru_glyphs::FIELD_ALIAS_COUNT; ++i) {
+        const auto& e = ru_glyphs::FIELD_ALIASES[i];
+        patch_ru_font_glyph(tbl, e, e.glyph);
+    }
+    // Match ASCII, punctuation and fallback letters to the same typeface.
+    // The generated RU table also restores the field menu's +/- cells.
+    for (const auto& e : ru_glyphs::FONT_TABLE) patch_ru_font_glyph(tbl, e, e.glyph);
+    memcpy(g_patched, glyph_ptr(tbl, ru_glyphs::TABLE[0].glyph), sizeof(g_patched));
+}
+
 static void make_glyphs(u32 tbl) {
+    if (g_ru) { make_ru_glyphs(tbl); return; }
     for (size_t n = 0; n < g_nextra; n++) {
         const Extra& e = g_extra[n];
         if (!g_use[n]) continue;  // the game's own glyph stays (e.g. the shops' + and -)
@@ -317,10 +417,90 @@ static void make_glyphs(u32 tbl) {
     if (const u8* g = glyph_ptr(tbl, g_extra[g_first].glyph)) memcpy(g_patched, g, 128);
 }
 
+static bool font_changed(u32 tbl) {
+    const u8* g = glyph_ptr(tbl, (g_ru ? ru_glyphs::TABLE[0].glyph : g_extra[g_first].glyph));
+    if (!g || memcmp(g, g_patched, 128) != 0) return true;
+    if (g_ru) {
+        // Old savestates may already contain the new ink but still have the
+        // Japanese soft font. Check that bank independently on every tick.
+        const auto& e = ru_glyphs::TABLE[0];
+        const u8* shadow = shadow_glyph_ptr(tbl, e.glyph);
+        const u8* wd = width_ptr(tbl, e.glyph);
+        if (!shadow || memcmp(shadow, e.shadow, 32) != 0 ||
+            wd[0] != (u8)e.offset || wd[1] != e.advance) return true;
+        // Older RU savestates can still contain French letters in the new
+        // +/- slots even when the Cyrillic sentinel is already current.
+        for (const auto& sign : ru_glyphs::FONT_TABLE) {
+            if (sign.glyph != 0xAB && sign.glyph != 0xAC) continue;
+            const u8* ink = glyph_ptr(tbl, sign.glyph);
+            const u8* mask = shadow_glyph_ptr(tbl, sign.glyph);
+            const u8* metrics = width_ptr(tbl, sign.glyph);
+            if (!ink || !mask || !metrics || memcmp(ink, sign.bitmap, 128) != 0 ||
+                memcmp(mask, sign.shadow, 32) != 0 ||
+                metrics[0] != (u8)sign.offset || metrics[1] != sign.advance) return true;
+        }
+        // A savestate from before alias support can have the current primary
+        // glyphs and shadows but still contain a Japanese glyph in an alias.
+        for (unsigned n = 0; n < ru_glyphs::FIELD_ALIAS_COUNT; n++) {
+            const auto& alias = ru_glyphs::FIELD_ALIASES[n];
+            const u8* ink = glyph_ptr(tbl, alias.glyph);
+            const u8* mask = shadow_glyph_ptr(tbl, alias.glyph);
+            const u8* metrics = width_ptr(tbl, alias.glyph);
+            if (!ink || !mask || !metrics || memcmp(ink, alias.bitmap, 128) != 0 ||
+                memcmp(mask, alias.shadow, 32) != 0 ||
+                metrics[0] != (u8)alias.offset || metrics[1] != alias.advance) return true;
+        }
+        // A savestate can contain the current bitmap/shadow banks but the
+        // original standalone widths. Check every replaced slot independently.
+        if (u32 system = system_width_table(tbl)) {
+            auto changed = [&](unsigned glyph, int offset, unsigned advance) {
+                const u8* metrics = width_ptr(system, glyph);
+                return metrics[0] != (u8)offset || metrics[1] != advance;
+            };
+            for (const auto& e : ru_glyphs::TABLE)
+                for (unsigned copy = 0; copy < 2; ++copy)
+                    if (changed(e.glyph + copy * 0x20, e.offset, e.advance)) return true;
+            for (const auto& e : ru_glyphs::FONT_TABLE)
+                if (changed(e.glyph, e.offset, e.advance)) return true;
+            for (const auto& e : ru_glyphs::FIELD_ALIASES)
+                if (changed(e.glyph, e.offset, e.advance)) return true;
+        }
+    }
+    return false;
+}
+
+// RU changes ASCII metrics, so discover fonts by immutable bank headers.
+static void ru_font_tick() {
+    if (g_font_tbl) {
+        if (font_tables_valid(g_font_tbl)) {
+            // still there: re-patch if the game reloaded it
+            if (font_changed(g_font_tbl)) make_glyphs(g_font_tbl);
+            return;
+        }
+        g_font_tbl = 0;
+    }
+    static int skip = 0;
+    if (skip-- > 0) return;
+    skip = 30;
+    // Metrics are patched in RU mode, including the old 16-byte search
+    // signature. Recognize the two immutable bank headers instead, so fonts
+    // loaded from a patched savestate remain discoverable.
+    for (u32 a = 0x100000; a + SHADOW_FONT_DELTA + 0x20 < mem::RAM_SIZE; a += 4) {
+        const u8* p = mem::ram + a;
+        if (p[0] == 0xa0 && font_tables_valid(a + 0x20)) {
+            g_font_tbl = a + 0x20;
+            make_glyphs(g_font_tbl);
+            log_write(LOG_MAIN, "translation: font width table at %08x, glyphs patched (%s)", g_font_tbl, g_ru ? "ru" : g_extra == EXTRA_ES ? "es" : "de/fr");
+            return;
+        }
+    }
+}
+
 // called every few vertical blanks: find the font in EE RAM (after it was loaded) and keep it patched
 void font_tick() {
     if (!g_loaded) load();
     systext::tick();
+    if (g_ru) { ru_font_tick(); return; }
     if (g_tr.empty()) return;
     static const u8 sig[16] = {0xfb, 0x05, 0xfa, 0x03, 0xfe, 0x04, 0xfd, 0x0a, 0xfd, 0x0a, 0xfe, 0x0c, 0xfe, 0x0c, 0xfe, 0x02};
     if (g_font_tbl) {
@@ -365,7 +545,23 @@ static void fit_window(u8* pa, u32 p, const std::vector<u8>& tx, size_t m) {
         if (b == 0x08) { w = std::max(w, lw); lw = 0; lines++; maxlines = std::max(maxlines, lines); continue; }
         if (b == 0x07) { w = std::max(w, lw); lw = 0; lines = 1; continue; }
         if (b < 0x20) { i += ctrl_args(b); continue; }
-        if (i + 1 < m && tx[i + 1] >= 0xF0) { lw += 13; i++; continue; }  // button symbol
+        if (i + 1 < m && tx[i + 1] >= 0xF0) {
+            int advance = 13;  // special symbols keep their original width
+            if (g_ru && tx[i + 1] == 0xF0) {
+                // RU letters share the pair encoding with symbols, but use
+                // the same individual font metrics as the rendered text.
+                unsigned glyph = b + 0x90;
+                for (const auto& letter : ru_glyphs::TABLE) {
+                    if (letter.glyph == glyph) {
+                        advance = width_ptr(g_font_tbl, glyph)[1] + 1;
+                        break;
+                    }
+                }
+            }
+            lw += advance;
+            i++;
+            continue;
+        }
         if (b < 0x40) continue;
         int g = b - 0x40;
         lw += width_ptr(g_font_tbl, g)[1] + 1;

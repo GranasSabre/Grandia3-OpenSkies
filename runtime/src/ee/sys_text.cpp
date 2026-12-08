@@ -33,6 +33,7 @@
 #include "../common.h"
 #include "../memory.h"
 #include "../platform/platform.h"
+#include "ru_glyph_data.h"
 #include <cstring>
 #include <map>
 #include <string>
@@ -103,8 +104,30 @@ static std::vector<u8> encode(const std::string& s, bool field, bool desc, bool 
         }
         if (ch == ' ') { put(field ? 0x20 : 0x80); i++; continue; }
         if (ch < 0x80) { put(ch); i++; continue; }
+        bool russian = platform::config().language == "ru";
+        bool mapped = false;
+        if (russian) {
+            for (unsigned j = 0; j < ru_glyphs::COUNT; j++) {
+                const ru_glyphs::Glyph& letter = ru_glyphs::TABLE[j];
+                if (s.compare(i, 2, letter.utf8) != 0) continue;
+                if (field) {
+                    out.push_back((u8)(letter.field >> 8));
+                    out.push_back((u8)letter.field);
+                } else if (wide) {
+                    put(letter.glyph + 0x20);
+                } else {
+                    out.push_back((u8)(letter.glyph - 0x90));
+                    out.push_back(0xF0);
+                }
+                i += 2;
+                mapped = true;
+                break;
+            }
+        }
+        if (mapped) continue;
         int k = -1;
         static const char* const* letters = platform::config().language == "es" ? ES : DE;
+        // RU keeps the DE/FR slots available for accented characters too.
         for (int j = 0; j < 26; j++)
             if (s.compare(i, 2, letters[j]) == 0) k = j;
         if (k >= 0) {

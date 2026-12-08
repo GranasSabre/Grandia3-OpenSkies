@@ -9,7 +9,9 @@ import glob, os, re, sys
 from sys_batches import tid, rows, done
 from make_lang import font_widths
 
-from letters import BASE as DE_BASE, normalize
+from letters import BASE as DE_BASE, G3_LANG, normalize
+from ru_encoding import ALPHABET as RUSSIAN
+from ru_font_metrics import METRICS
 
 
 def width(line, wt):
@@ -20,6 +22,20 @@ def width(line, wt):
             w += 13 * ((e - i - 1) // 4)  # two-byte glyphs (stars etc.)
             i = e + 1
             continue
+        ch = line[i]
+        if G3_LANG == 'ru':
+            if ch in '„“”':
+                ch = '"'
+            elif ch in '–—':
+                ch = '-'
+            if ch in METRICS:
+                w += METRICS[ch][2] + 1
+                i += 1
+                continue
+        if G3_LANG == 'ru' and line[i] in RUSSIAN:
+            w += 13
+            i += 1
+            continue
         ch = DE_BASE.get(line[i], line[i])
         if ch in '„“”':
             ch = '"'
@@ -29,7 +45,7 @@ def width(line, wt):
     return w
 
 
-def nbytes(text):
+def nbytes(text, wide=False):
     """encoded length in font codes (in-place texts)"""
     n = 0
     i = 0
@@ -42,7 +58,7 @@ def nbytes(text):
             n += 1
             i += 2
         else:
-            n += 1
+            n += 1 if wide or G3_LANG != 'ru' or text[i] not in RUSSIAN else 2
             i += 1
     return n + 1
 
@@ -75,7 +91,7 @@ def main():
                 probs.append('%d px > %d: %s' % (w, maxw[cat], ln))
         if kind in 'ij' and nbytes(de) > int(b, 16):
             probs.append('%d bytes, room %d' % (nbytes(de), int(b, 16)))
-        if kind == 'm' and nbytes(de) - 1 > 255:
+        if kind == 'm' and nbytes(de, wide=True) - 1 > 255:
             probs.append('too long')
         for p in probs:
             print('%s %s %s: %s  [%s]' % (cat, kind, a, p, de))
