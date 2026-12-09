@@ -14,6 +14,25 @@ extern "C" {
 #define EE_UNLIKELY(x) __builtin_expect(!!(x), 0)
 #define EE_INLINE static inline __attribute__((always_inline))
 
+/* Character-menu transitions (PC GPU renderer). */
+#ifdef _WIN32
+float gr3_menu_transition_step(uint32_t caller, uint32_t target_bits, uint32_t current_bits,
+                             float delta, float coefficient, float original);
+int gr3_menu_transition_keep_left(uint32_t caller, float right);
+int gr3_menu_transition_keep_right(uint32_t caller, float left);
+#else
+static inline float gr3_menu_transition_step(uint32_t caller, uint32_t target_bits, uint32_t current_bits,
+                                           float delta, float coefficient, float original) {
+    (void)caller; (void)target_bits; (void)current_bits; (void)delta; (void)coefficient; return original;
+}
+static inline int gr3_menu_transition_keep_left(uint32_t caller, float right) {
+    (void)caller; (void)right; return 0;
+}
+static inline int gr3_menu_transition_keep_right(uint32_t caller, float left) {
+    (void)caller; (void)left; return 0;
+}
+#endif
+
 typedef union r128 {
     uint64_t ud[2];
     int64_t sd[2];

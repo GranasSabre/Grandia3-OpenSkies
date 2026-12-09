@@ -321,6 +321,20 @@ class Recompiler:
             a(f'ee_invalid(c, {hx(i.pc)}, {hx(i.word)});')
         else:
             a(f'#error unhandled op {op} at {i.pc:08x}')
+        # Character-menu viewport: retain the original arithmetic, then adapt
+        # the panel's X motion and the shared 2D visibility comparisons.
+        if self.prefix == 'field' and i.pc == 0x002C9174:
+            if L != ['vu0_vmulbc(c, 14, 1, 2, 3, 0);']:
+                raise ValueError('Unexpected character-menu motion instruction')
+            a('c->vf[1].f[0] = gr3_menu_transition_step(ee_rd32(c->r[29].uw[0] + 32u), ee_rd32(c->r[16].uw[0] + 32u), ee_rd32(c->r[29].uw[0] + 96u), c->vf[2].f[0], c->vf[3].f[0], c->vf[1].f[0]);')
+        elif self.prefix == 'ee' and i.pc == 0x0013AE54:
+            if L != ['c->fcond = (c->fpr[2].f < c->fpr[0].f);']:
+                raise ValueError('Unexpected character-menu left visibility comparison')
+            L[0] = 'c->fcond = (c->fpr[2].f < c->fpr[0].f) && !gr3_menu_transition_keep_left(c->r[31].uw[0], c->fpr[2].f);'
+        elif self.prefix == 'ee' and i.pc == 0x0013AE34:
+            if L != ['c->fcond = (c->fpr[4].f <= c->fpr[0].f);']:
+                raise ValueError('Unexpected character-menu right visibility comparison')
+            L[0] = 'c->fcond = (c->fpr[4].f <= c->fpr[0].f) || gr3_menu_transition_keep_right(c->r[31].uw[0], c->fpr[4].f);'
         return L
 
     def emit_fpu(self, i):
