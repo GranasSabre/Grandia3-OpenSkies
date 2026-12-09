@@ -47,6 +47,7 @@ bool g_force60 = false;  // --force60 / option fps60
 // (SetFrameRate, applied at the end of a frame). With the option the requests are recorded and
 // FrameRate stays 60; without it the last requested rate is restored.
 static bool battle_loaded();
+extern "C" int g_ee_patch[8];
 extern "C" int g_cinema;  // debug_hooks.cpp: cutscene camera active
 static u8 g_fr_game_rate = 0;   // frame_rate_option: the game's own rate (saved in savestates)
 static bool g_fr_forced = false;  // FrameRate currently forced to 60
@@ -121,6 +122,11 @@ static void frame_rate_option() {
         u8 back = cutscene ? 30 : game_rate;
         if (back) rate = back;
         forced = false;
+    }
+    // message window timers count per frame (patch text_timer_60): half steps while 60 is forced
+    if (g_ee_patch[5] != (forced && rate == 60)) {
+        g_ee_patch[5] = forced && rate == 60;
+        log_write(LOG_KERNEL, "message timers: %s steps", g_ee_patch[5] ? "60 fps" : "normal");
     }
     static u8 logged = 0, logged_mode = 0xFF;
     if (g_test_step_mode >= 0) mem::ram[0x218AF0] = (u8)g_test_step_mode;

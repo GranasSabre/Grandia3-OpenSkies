@@ -69,6 +69,18 @@
     "002492A4": "30620020",
     "002492AC": "30620040"
    }
+  },
+  "text_timer_60": {
+   "index": 5,
+   "comment": "60 fps option: message window timers count down 1.2/1.0 per frame (ee_001D9E20), twice as fast at 60 fps (issue #21 point 3, found by ShalltearFR): 0.6/0.5 while the option forces 60",
+   "words": {
+    "001D9FD0": "3c033f19",
+    "001D9FF0": "3c033f00"
+   },
+   "expect": {
+    "001D9FD0": "3c033f99",
+    "001D9FF0": "3c033f80"
+   }
   }
  },
  "hooks": {

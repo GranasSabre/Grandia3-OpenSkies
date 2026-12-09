@@ -14,6 +14,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cmath>
+#include <algorithm>
 
 namespace platform {
 
@@ -1447,8 +1448,21 @@ static PadState read_pad_now(int port) {
         auto ax = [](SHORT v) { int r = 128 + v / 256; return (u8)(r < 0 ? 0 : r > 255 ? 255 : r); };
         auto ay = [](SHORT v) { int r = 127 - v / 256; return (u8)(r < 0 ? 0 : r > 255 ? 255 : r); };
         if (!key_stick) {
-            s.lx = ax(xs.Gamepad.sThumbLX);
-            s.ly = ay(xs.Gamepad.sThumbLY);
+            // The game runs only when the stick reaches the very edge (0x00/0xFF), like a DualShock 2's
+            // square gate. Modern sticks have a round gate and often stop short of the end, so a full push
+            // walked (issue #26): the outer 8 % count as fully pushed and the circle is stretched to a
+            // square, so a full push in any direction (also diagonal) reaches the edge.
+            SHORT lx = xs.Gamepad.sThumbLX, ly = xs.Gamepad.sThumbLY;
+            double fx = lx / 32767.0, fy = ly / 32767.0, m = std::sqrt(fx * fx + fy * fy);
+            if (m > 0.05) {
+                double big = std::max(std::fabs(fx), std::fabs(fy)), k = std::min(1.0, m / 0.92) / big;
+                fx = std::clamp(fx * k, -1.0, 1.0);
+                fy = std::clamp(fy * k, -1.0, 1.0);
+                lx = (SHORT)std::lround(fx * 32767.0);
+                ly = (SHORT)std::lround(fy * 32767.0);
+            }
+            s.lx = ax(lx);
+            s.ly = ay(ly);
         }
         s.rx = ax(xs.Gamepad.sThumbRX);
         s.ry = ay(xs.Gamepad.sThumbRY);

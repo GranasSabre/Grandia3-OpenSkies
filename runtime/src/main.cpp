@@ -186,6 +186,7 @@ static int g_gs_thread_flag = -1;
 namespace texthook { extern bool g_watch_msg; }  // --gs-thread=0/1 overrides the setting
 extern "C" { int g_ee_patch[8]; }
 
+#ifdef _WIN32
 // A crash used to end the game without a word (issue #20): write what happened into the log first.
 // Written without the log lock (the crash may have happened while it was held).
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS* ep) {
@@ -208,9 +209,12 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS* ep) {
     fflush(g_logfile);
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#endif
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
     SetUnhandledExceptionFilter(crash_filter);
+#endif
     QueryPerformanceFrequency(&g_qpf);
     QueryPerformanceCounter(&g_qpc0);
     std::string dir = exe_dir();
@@ -323,6 +327,7 @@ int main(int argc, char** argv) {
         }
         else if (a == "--vu-dump") { extern bool vu_dump_flag(); vu_dump_flag(); }
         else if (a.rfind("--draw-stats=", 0) == 0) gs::g_draw_stats_at = atof(a.c_str() + 13);
+#ifdef _WIN32
         else if (a.rfind("--import-save=", 0) == 0) {
             std::wstring msg, p(a.begin() + 14, a.end());
             bool ok = platform::import_ps2_save(p, msg, nullptr);
@@ -331,6 +336,7 @@ int main(int argc, char** argv) {
             log_write(LOG_MAIN, "import-save: %s: %s", ok ? "ok" : "failed", m8.c_str());
             return ok ? 0 : 1;
         }
+#endif
         else if (a.rfind("--press=", 0) == 0) platform::add_autopress(a.substr(8));
         else if (a == "--log-draws") { extern bool gs_log_draws_flag; gs_log_draws_flag = true; }
         else if (a.rfind("--log-draws-from=", 0) == 0) { gs_log_draws_flag = true; gs::g_log_draws_from = atof(a.substr(17).c_str()); }

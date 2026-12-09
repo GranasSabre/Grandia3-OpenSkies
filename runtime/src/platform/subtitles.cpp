@@ -68,8 +68,12 @@ bool text_coverage(const std::string& text, int fs, int max_w, int m, std::vecto
     HGDIOBJ oldf = SelectObject(dc, f);
     RECT r{0, 0, max_w, 0};
     DrawTextW(dc, wt.c_str(), -1, &r, DT_CENTER | DT_WORDBREAK | DT_CALCRECT | DT_NOPREFIX);
-    W = r.right + 2 * m;
-    H = r.bottom + 2 * m;
+    // extra room around the measured text: under Wine (Linux, Steam Deck) the substitute font can
+    // draw wider than DT_CALCRECT measured, which cut the subtitles off on the right (issue #25);
+    // the text is drawn unclipped in the middle and the empty columns are trimmed evenly afterwards
+    int slack = fs;
+    W = r.right + 2 * (m + slack);
+    H = r.bottom + 2 * m + slack;
     BITMAPINFO bi{};
     bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
     bi.bmiHeader.biWidth = W;
@@ -82,12 +86,27 @@ bool text_coverage(const std::string& text, int fs, int max_w, int m, std::vecto
     memset(bits, 0, (size_t)W * H * 4);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, RGB(255, 255, 255));
-    RECT tr{m, m, m + r.right, m + r.bottom};
-    DrawTextW(dc, wt.c_str(), -1, &tr, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+    RECT tr{m + slack, m, m + slack + r.right, m + r.bottom};
+    DrawTextW(dc, wt.c_str(), -1, &tr, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX | DT_NOCLIP);
     GdiFlush();
     const u32* src = (const u32*)bits;
-    t.resize((size_t)W * H);
-    for (size_t k = 0; k < t.size(); k++) t[k] = (u8)((src[k] >> 8) & 0xFF);
+    // used area, then the same margin m on every side (left/right symmetric so it stays centred)
+    int x0 = W, x1 = -1, y1 = -1;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+            if ((src[(size_t)y * W + x] >> 8) & 0xFF) {
+                x0 = std::min(x0, x);
+                x1 = std::max(x1, x);
+                y1 = std::max(y1, y);
+            }
+    int cut = x1 < 0 ? slack : std::max(0, std::min(x0, W - 1 - x1) - m);
+    int nh = std::max((int)r.bottom + 2 * m, std::min(H, y1 + 1 + m));
+    int nw = W - 2 * cut;
+    t.resize((size_t)nw * nh);
+    for (int y = 0; y < nh; y++)
+        for (int x = 0; x < nw; x++) t[(size_t)y * nw + x] = (u8)((src[(size_t)y * W + x + cut] >> 8) & 0xFF);
+    W = nw;
+    H = nh;
     SelectObject(dc, oldbm);
     DeleteObject(bm);
     SelectObject(dc, oldf);
