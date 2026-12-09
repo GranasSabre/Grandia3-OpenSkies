@@ -112,5 +112,28 @@
    "0x0032B900": "hook_battle_msg_draw",
    "0x003054D0": "hook_battle_reward"
   }
+ },
+ "insn_code": {
+  "menu_slide_x": {
+   "module": "field",
+   "addr": "002C9174",
+   "expect": "4bc31058",
+   "comment": "character menu L1/R1 slide (msg_window.cpp, PR #29 by ShalltearFR): the panel X step of field_002C9110 reaches the widescreen edges",
+   "after": "c->vf[1].f[0] = gr3_menu_transition_step(ee_rd32(c->r[29].uw[0] + 32u), ee_rd32(c->r[16].uw[0] + 32u), ee_rd32(c->r[29].uw[0] + 96u), c->vf[2].f[0], c->vf[3].f[0], c->vf[1].f[0]);"
+  },
+  "menu_slide_keep_right": {
+   "module": "main",
+   "addr": "0013AE34",
+   "expect": "46002036",
+   "comment": "2D list submitter ee_0013ADD0: keeps menu panels right of the 4:3 picture while they slide in",
+   "replace": "c->fcond = (c->fpr[4].f <= c->fpr[0].f) || gr3_menu_transition_keep_right(c->r[31].uw[0], c->fpr[4].f);"
+  },
+  "menu_slide_keep_left": {
+   "module": "main",
+   "addr": "0013AE54",
+   "expect": "46001034",
+   "comment": "2D list submitter ee_0013ADD0: keeps menu panels left of the 4:3 picture while they slide in",
+   "replace": "c->fcond = (c->fpr[2].f < c->fpr[0].f) && !gr3_menu_transition_keep_left(c->r[31].uw[0], c->fpr[2].f);"
+  }
  }
 }

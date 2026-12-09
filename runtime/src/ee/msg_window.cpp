@@ -140,6 +140,7 @@ extern "C" void hook_textbox_draw(EEContext* c) {
 }
 
 
+#ifdef _WIN32  // PC GPU renderer only (ee_recomp.h has inline stubs for the other builds)
 // Character-menu slides use the original 528-pixel travel in 4:3.
 // With widescreen HUD correction, add only the visible side margin so that
 // the panels leave the actual viewport without changing their proportions.
@@ -272,6 +273,8 @@ extern "C" int gr3_menu_transition_keep_right(u32 caller, float left) {
     return caller == 0x00175AA4u && gr3_menu_transition_active() &&
            std::isfinite(left) && left > 1024.0f && left <= 512.0f + menu_transition::visible_margin();
 }
+
+#endif  // _WIN32
 
 extern "C" void hook_prim_submit(EEContext* c) {
     if (g_bm_on) {
