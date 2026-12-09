@@ -1865,6 +1865,9 @@ static inline GV mkv(const DrawState& ds, const Vertex& v, const Vertex& flat) {
 // drawn into a displayed frame buffer are narrowed to their 4:3 proportions around the screen center.
 // Full-width layers (backgrounds, fades, screen filters) keep the full width.
 static u64 st_hud = 0;
+// GS-thread state, reset at each presented frame.
+static constexpr int kMenuTransitionHud = 3;
+static bool menu_transition_in_frame = false;
 struct HudSpan { int x0 = 1 << 30, x1 = -(1 << 30), width = 0, y0 = 1 << 30, y1 = -(1 << 30), n = 0; };
 static std::unordered_map<u32, HudSpan> g_hud_span;  // this frame: x range of the 2D pieces per texture
 static std::unordered_set<u32> g_hud_fullwidth;       // textures whose pieces spanned the width last frame
@@ -1879,12 +1882,16 @@ static void hud_frame_end() {
                       (k >> 22) & 1 ? " black" : "", s.n, s.x0 >> 4, s.x1 >> 4, s.y0 >> 4, s.y1 >> 4);
     }
     g_hud_fullwidth.clear();
-    for (auto& [k, s] : g_hud_span)
-        if (s.width > 0 && s.x0 <= 4 * 16 && s.x1 >= (s.width - 4) * 16) g_hud_fullwidth.insert(k);
+    // moving panels must not train the full-width mask heuristic.
+    if (!menu_transition_in_frame) {
+        for (auto& [k, s] : g_hud_span)
+            if (s.width > 0 && s.x0 <= 4 * 16 && s.x1 >= (s.width - 4) * 16) g_hud_fullwidth.insert(k);
+    }
+    menu_transition_in_frame = false;
     g_hud_span.clear();
 }
 // returns 0 = not narrowed, 1 = narrowed, 2 = narrowed with the edges pinned to the frame edges
-static int hud_transform(const DrawState& ds, int prim, const Vertex* v, Vertex* out) {
+static int hud_transform(const DrawState& ds, int prim, const Vertex* v, Vertex* out, bool menu_motion) {
     const platform::Config& cfg = platform::config();
     if (!cfg.widescreen_hack || !cfg.hud_fix) return false;
     if (ds.fbp != g_display_fbp[0] && ds.fbp != g_display_fbp[1]) return false;
@@ -1920,7 +1927,9 @@ static int hud_transform(const DrawState& ds, int prim, const Vertex* v, Vertex*
     sp.y1 = std::max(sp.y1, maxy);
     sp.n++;
     sp.width = width;
-    bool pin_edges = g_hud_fullwidth.count(key) != 0;
+    // a moving menu is not a stationary full-width mask.
+    // Transform every vertex uniformly, including those outside 0..512.
+    const bool pin_edges = !menu_motion && g_hud_fullwidth.count(key) != 0;
     int cx = width * 8;  // center in 12.4 fixed point
     float hf = platform::hud_factor();
     for (int i = 0; i < n; i++) {
@@ -1955,10 +1964,15 @@ static bool prim_overwrites(const DrawState& ds) {
     return !ds.date && (!ds.ate || ds.atst == 1) && !blend_reads_dst;
 }
 
+extern "C" int gr3_menu_transition_active();
 void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
     st_draws++;
     Vertex hv[3];
-    int hud = hud_transform(ds, prim, vin, hv);
+    // Use one motion snapshot for geometry and scissor selection.
+    const bool menu_motion = ds.fbw == 8 && gr3_menu_transition_active();
+    menu_transition_in_frame |= menu_motion;
+    int hud = hud_transform(ds, prim, vin, hv, menu_motion);
+    if (hud == 1 && menu_motion) hud = kMenuTransitionHud;
     const Vertex* v = hud ? hv : vin;
     if (state_id != g_bid && g_bvalid && !g_verts.empty() && !g_bself && hud == g_bhud && !(ds.tme && g_bself_tex) &&
         !g_no_batch_join && same_batch_state(g_prev_raw, ds)) {
@@ -2006,10 +2020,15 @@ void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
             // layers pinned to the frame edges, which must reach them, and not with the large dialogue
             // windows (msg_window.cpp lets them reach beyond the 4:3 picture).
             int width = (int)ds.fbw * 64, cx = width / 2;
-            if ((hud == 1 && !platform::big_text_active()) || ds.scax0 > 0 || ds.scax1 < width - 1) {
+            if (((hud == 1 || hud == kMenuTransitionHud) && !platform::big_text_active()) || ds.scax0 > 0 || ds.scax1 < width - 1) {
                 float hf = platform::hud_factor();
                 g_bds.scax0 = (int)floorf(cx + (ds.scax0 - cx) * hf);
                 g_bds.scax1 = (int)ceilf(cx + (ds.scax1 + 1 - cx) * hf) - 1;
+            }
+            // Widen viewport edges, not interior clipping boundaries.
+            if (hud == kMenuTransitionHud) {
+                if (ds.scax0 == 0) g_bds.scax0 = 0;
+                if (ds.scax1 == width - 1) g_bds.scax1 = width - 1;
             }
         }
         g_bid = state_id;

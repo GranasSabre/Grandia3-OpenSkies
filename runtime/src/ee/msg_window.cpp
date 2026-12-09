@@ -12,6 +12,8 @@
 #include "../platform/platform.h"
 #include "ee_recomp.h"
 #include <cstring>
+#include <atomic>
+#include <cmath>
 
 extern "C" void field_002A11F0(EEContext* c);
 extern "C" void field_002A0400(EEContext* c);
@@ -135,6 +137,140 @@ extern "C" void hook_battle_msg_draw(EEContext* c) {
 extern "C" void hook_textbox_draw(EEContext* c) {
     if (g_bm_pending) g_bm_on = true;
     ee_0019DC90(c);
+}
+
+
+// Character-menu slides use the original 528-pixel travel in 4:3.
+// With widescreen HUD correction, add only the visible side margin so that
+// the panels leave the actual viewport without changing their proportions.
+namespace menu_transition {
+constexpr float kPanelStride = 528.0f;
+constexpr float kCenter = 256.0f;
+constexpr float kTolerance = 0.02f;
+constexpr float kFallbackCoefficient = 0.24f;
+constexpr unsigned kDurationUpdates = 15; // 250 ms at 60 panel updates/s
+constexpr u64 kSubmissionLeaseUs = 100000u;
+
+// The EE updates the panels; the GS may render on a separate thread.
+static std::atomic<u64> active_until{0};
+
+static float visible_margin() {
+    const auto& cfg = platform::config();
+    if (!cfg.widescreen_hack || !cfg.hud_fix || cfg.renderer != 1) return 0.0f;
+    const float h = platform::hud_factor();
+    if (!std::isfinite(h) || h >= 1.0f || h < 0.25f) return 0.0f;
+    return kCenter / h - kCenter;
+}
+
+static float from_bits(u32 bits) {
+    float x;
+    std::memcpy(&x, &bits, sizeof(x));
+    return x;
+}
+
+struct Slide {
+    u32 caller = 0;
+    u64 last = 0;
+    float start = 0.0f, target = 0.0f, expected = 0.0f;
+    unsigned step = 0;
+    bool active = false;
+};
+
+// A separate slot for each observed panel-update caller. EE thread only.
+static float smooth_step(u32 caller, float current, float target, float margin) {
+    const float remaining = target - current;
+    const float fallback = remaining * kFallbackCoefficient;
+    static Slide slides[32]{};
+    const u64 now = host_time_us();
+    Slide* slot = nullptr;
+    Slide* spare = nullptr;
+    for (auto& s : slides) {
+        if (s.caller == caller) { slot = &s; break; }
+        if (!spare && (!s.active || now - s.last > kSubmissionLeaseUs)) spare = &s;
+    }
+    if (!slot) {
+        if (!spare || !caller) return fallback;
+        slot = spare;
+        *slot = Slide{};
+        slot->caller = caller;
+    }
+    Slide& s = *slot;
+    // Reversals, discontinuities and aspect changes fall back to the
+    // validated exponential easing rather than forcing an old trajectory.
+    if (s.active && (now - s.last > kSubmissionLeaseUs ||
+                     std::fabs(s.target - target) > 0.02f ||
+                     std::fabs(s.expected - current) > 0.25f)) {
+        s.active = false;
+        s.last = now;
+        return fallback;
+    }
+    if (!s.active) {
+        // Only start a timed slide for full panel travel.
+        const float distance = std::fabs(remaining);
+        if (distance < kPanelStride * 0.90f ||
+            distance > kPanelStride + margin + 32.0f) return fallback;
+        s.start = current;
+        s.target = target;
+        s.expected = current;
+        s.step = 0;
+        s.active = true;
+    }
+    s.last = now;
+    const float t = float(++s.step) / float(kDurationUpdates);
+    const float progress = t * t * (3.0f - 2.0f * t);
+    const float desired = s.step >= kDurationUpdates ? s.target :
+        s.start + (s.target - s.start) * progress;
+    s.expected = desired;
+    if (s.step >= kDurationUpdates) s.active = false;
+    return desired - current;
+}
+} // namespace menu_transition
+
+extern "C" int gr3_menu_transition_active() {
+    const u64 until = menu_transition::active_until.load(std::memory_order_relaxed);
+    return until && host_time_us() < until && menu_transition::visible_margin() > 0.0f;
+}
+
+// field_002C9110: adapt the original X interpolation only. The original
+// target and the other VU components are left untouched.
+extern "C" float gr3_menu_transition_step(u32 caller, u32 target_bits, u32 current_bits,
+                                          float delta, float coefficient, float original) {
+    const float margin = menu_transition::visible_margin();
+    if (margin <= 0.0f) {
+        menu_transition::active_until.store(0, std::memory_order_relaxed);
+        return original;
+    }
+    const float target = menu_transition::from_bits(target_bits);
+    const float current = menu_transition::from_bits(current_bits);
+    // Validate the input against the original game arithmetic.
+    if (!std::isfinite(current) || !std::isfinite(target) || !std::isfinite(delta) ||
+        !std::isfinite(original) || !std::isfinite(coefficient) || std::fabs(current) > 2048.0f ||
+        std::fabs(coefficient - 0.3f) > 0.0001f ||
+        std::fabs((target - current) - delta) > 0.05f ||
+        std::fabs(delta * coefficient - original) > 0.05f) return original;
+    const bool incoming = std::fabs(target) < menu_transition::kTolerance;
+    const bool parked = std::fabs(std::fabs(target) - menu_transition::kPanelStride) < menu_transition::kTolerance;
+    if (!incoming && !parked) return original;
+
+    const float adapted = parked ? target + std::copysign(margin, target) : target;
+    // Only the incoming panel opens the viewport. The lease covers the
+    // submission delay and the end of the animation.
+    if (incoming && std::fabs(current - target) > 0.5f)
+        menu_transition::active_until.store(host_time_us() + menu_transition::kSubmissionLeaseUs, std::memory_order_relaxed);
+    return menu_transition::smooth_step(caller, current, adapted, margin);
+}
+
+// ee_0013ADD0: preserve only primitives from the shared 2D list submitter
+// that can intersect the extended viewport while the transition is active.
+extern "C" int gr3_menu_transition_keep_left(u32 caller, float right) {
+    return caller == 0x00175AA4u && gr3_menu_transition_active() &&
+           std::isfinite(right) && right < 0.0f && right >= -menu_transition::visible_margin();
+}
+
+extern "C" int gr3_menu_transition_keep_right(u32 caller, float left) {
+    // The original right-side limit (1024) covers normal widescreen ratios.
+    return caller == 0x00175AA4u && gr3_menu_transition_active() &&
+           std::isfinite(left) && left > 1024.0f && left <= 512.0f + menu_transition::visible_margin();
 }
 
 extern "C" void hook_prim_submit(EEContext* c) {
