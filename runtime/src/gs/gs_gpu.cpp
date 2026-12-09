@@ -303,6 +303,22 @@ static ID3D11Texture2D* g_out_staging;
 static ID3D11Texture2D* g_snap_tex;         // copy of a surface sampled while drawn to
 static ID3D11ShaderResourceView* g_snap_srv;
 static int g_snap_w = 0, g_snap_h = 0;
+// GR3_MENU_HQ_V02 BEGIN capture state
+static ID3D11Texture2D* mhq_tex = nullptr;
+static ID3D11ShaderResourceView* mhq_srv = nullptr;
+static int mhq_scale = 0, mhq_phase = 0;
+static u32 mhq_base = ~0u;
+static u64 mhq_frame = 0, mhq_upload_frame = ~0ull;
+static bool mhq_verified = false;
+static u32 mhq_rgb[64 * 56]{};
+static unsigned mhq_logs = 0;
+static void mhq_reset() {
+    mhq_phase = 0; mhq_verified = false; mhq_upload_frame = ~0ull;
+}
+static void mhq_release() {
+    release(mhq_srv); release(mhq_tex); mhq_scale = 0; mhq_reset();
+}
+// GR3_MENU_HQ_V02 END capture state
 
 // Compiled shaders are cached next to the executable (shadercache/), keyed by source and entry point.
 static bool compile(const char* src, const char* entry, const char* target, ID3DBlob** out) {
@@ -404,6 +420,7 @@ bool init(int scale) {
         // Steam Deck: its graphics chip held 13-30 fps at x3 (a player's log), x2 fills its 800 lines
         if (platform::is_steam_deck()) scale = std::min(scale, 2);
     }
+    mhq_release(); // GR3_MENU_HQ_V02
     S = std::max(1, std::min(8, scale));
     ID3DBlob *vsb = nullptr, *psb = nullptr, *cs1 = nullptr, *cs2 = nullptr, *vsf = nullptr, *psm = nullptr;
     if (!compile(DRAW_HLSL, "vs_main", "vs_5_0", &vsb) || !compile(DRAW_HLSL, "ps_main", "ps_5_0", &psb) ||
@@ -1657,7 +1674,57 @@ static void flush() {
     // is reached log2(S) levels finer (sharper mip levels, magnification filter where it was minified)
     float lodk = ds.lodk - (platform::config().lod_scale ? log2f((float)S) : 0.0f);
     c.f11[0] = lodk; c.f11[1] = need_lod ? exp2f(lodk / (float)(1 << ds.lodl)) : 0.0f; c.f11[2] = tb.tscale;
+    ID3D11ShaderResourceView* mhq_native_alpha = nullptr; // GR3_MENU_HQ_V02
     c.f13[0] = tb.ox; c.f13[1] = tb.oy;
+    // GR3_EDGE_MENU_FIX_V03 BEGIN
+    // The menu redraws a 512x448 picture stored in a 512x512 texture.
+    // Native texel centers are offset by 0.5. At S>1 the last subpixels
+    // of the unshifted quad can sample row 448 (outside the picture).
+    // Match the five-quad menu blur pass observed in ET02, not arbitrary
+    // textures or screen effects. Use existing GS region clamp on V only.
+    if (S > 1 && ds.tbp == 0x2a20 && g_btme && !tb.surf && !tb.rep && tb.tscale == 1.0f && tb.tfmt == 0 &&
+        ds.fbw == 8 && ds.tw == 9 && ds.th == 9 && !ds.fst && ds.tfx == 0 &&
+        ds.abe && ds.ba == 0 && ds.bb == 1 && ds.bc == 2 && ds.bd == 1 && ds.bfix == 128 &&
+        !ds.mag_linear && !ds.min_linear && ds.wms == 1 && ds.wmt == 1 &&
+        ds.scax0 == 0 && ds.scay0 == 0 && ds.scax1 == 511 && ds.scay1 == 447 &&
+        g_bx0 == 0 && g_by0 == 0 && g_bx1 == 512 && g_by1 == 448 && g_verts.size() == 30) {
+        constexpr float offsets[5][2] = {{0,0},{-3.25f,0},{0,-3.25f},{0,3.1875f},{3.1875f,0}};
+        constexpr int corners[6][2] = {{0,0},{1,0},{0,1},{1,0},{1,1},{0,1}};
+        bool menu = true;
+        for (int j = 0; j < 30 && menu; ++j) {
+            const GV& v = g_verts[j];
+            const int q = j / 6, i = j % 6;
+            const float x = 512.0f * corners[i][0], y = 448.0f * corners[i][1];
+            const float color = q == 0 ? 128.0f : 48.0f;
+            menu = fabsf(v.x - (x + offsets[q][0])) < 0.01f &&
+                   fabsf(v.y - (y + offsets[q][1])) < 0.01f &&
+                   fabsf(v.s * 512.0f - (x + 0.5f)) < 0.01f &&
+                   fabsf(v.t * 512.0f - (y + 0.5f)) < 0.01f &&
+                   fabsf(v.q - 1.0f) < 0.0001f &&
+                   v.r == color && v.g == color && v.b == color && v.a == color;
+        }
+        if (menu) {
+            c.f7[3] = 2;  // GS region clamp, vertical axis only
+            c.f8[2] = 0;
+            c.f8[3] = 447; // inclusive last valid native source row
+            // GR3_MENU_HQ_V02 BEGIN menu binding
+            if (ds.tbp==0x2a20 && nmips==0 && tb.srv && mhq_srv && mhq_scale==S &&
+                mhq_verified && mhq_upload_frame==g_frame) {
+                mhq_native_alpha=tb.srv;
+                tb.srv=mhq_srv;
+                c.f11[2]=(float)S;
+                c.f12[0]=1;
+                if (mhq_logs++<12) log_write(LOG_GS,"MENU_HQ active: source=%x scale=%d RGB=%dx%d; native alpha preserved",mhq_base,S,512*S,448*S);
+            }
+            // GR3_MENU_HQ_V02 END menu binding
+            static unsigned ef_logged = 0;
+            if (ef_logged < 8) {
+                ++ef_logged;
+                log_write(LOG_GS, "MENU_HQ clamp: tbp=%x scale=%d V clamp=0..447", ds.tbp, S);
+            }
+        }
+    }
+    // GR3_EDGE_MENU_FIX_V03 END
     c.f14[0] = (u32)nmips; c.f14[1] = ds.mmin; c.f14[2] = ds.lcm; c.f14[3] = ds.lodl;
     for (int y = 0; y < 4; y++)
         for (int x = 0; x < 4; x++) c.dimx[y * 4 + x] = ds.dimx[y][x];
@@ -1725,8 +1792,10 @@ static void flush() {
         ctx->RSSetScissorRects(1, &sc);
         g_bound.sc = sc;
     }
+    if (mhq_native_alpha) ctx->PSSetShaderResources(2,1,&mhq_native_alpha); // GR3_MENU_HQ_V02
     uav_overlap(!tb.surf);  // a surface sampled as a texture must be complete
     if (!platform::skip_active()) ctx->Draw((UINT)(bytes / sizeof(GV)), first);  // skipping a cutscene: nothing to see
+    if (mhq_native_alpha) { ID3D11ShaderResourceView* none=nullptr; ctx->PSSetShaderResources(2,1,&none); } // GR3_MENU_HQ_V02
     st_batches++;
     if (g_gpu_profile) {
         u64 tk = !g_btme ? 0 : tb.rep ? 3 : tb.surf ? 2 : 1;
@@ -2066,8 +2135,74 @@ void on_clut_load(u64 tex0, u64 texclut) {
     }
 }
 
+// GR3_MENU_HQ_V02 BEGIN capture helpers
+// The menu reads a displayed 512x448 PSMCT32 framebuffer in two 224-line halves.
+// Keep those exact GPU pixels before the ordinary GS -> EE readback downsamples them.
+static int mhq_read_start(const CopyInfo& r) {
+    if (S <= 1 || r.spsm != PSMCT32 || r.sbw != 8 || r.sx != 0 || r.sy != 0 || r.w != 512 || r.h != 224) return -1;
+    int half = -1;
+    if (mhq_phase == 1 && g_frame == mhq_frame && r.sbp == mhq_base + 0x700u) half = 1;
+    else if (r.sbp == g_display_fbp[0] || r.sbp == g_display_fbp[1]) {
+        mhq_reset(); mhq_base = r.sbp; mhq_frame = g_frame; half = 0;
+    }
+    if (half < 0) return -1;
+    Surface* source = nullptr;
+    for (Surface* s : g_surf) {
+        if (s && s->bp == mhq_base && s->bw == 8 && s->lay == L_C32 && s->w == 512 && s->h >= 448 && s->tex) { source = s; break; }
+    }
+    if (!source) { mhq_reset(); return -1; }
+    // Reject a stale/aliased source if most blocks no longer belong to it.
+    unsigned owned = 0, total = 0;
+    for_rect_blocks(r.spsm,r.sbp,r.sbw,0,0,512,224,[&](u32 b,bool) { ++total; if(g_owner[b]==source->id) ++owned; });
+    if (!total || owned * 2 < total) { mhq_reset(); return -1; }
+    if (!mhq_tex || !mhq_srv || mhq_scale != S) {
+        mhq_release();
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = 512 * S; td.Height = 448 * S; td.MipLevels = 1; td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R32_UINT; td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        if (FAILED(dev->CreateTexture2D(&td,nullptr,&mhq_tex)) || !mhq_tex ||
+            FAILED(dev->CreateShaderResourceView(mhq_tex,nullptr,&mhq_srv)) || !mhq_srv) { mhq_release(); return -1; }
+        mhq_scale = S;
+        if (half != 0) return -1;
+    }
+    const int y = half * 224;
+    refresh(source,0,y,512,y+224);
+    unbind_draw();
+    D3D11_BOX box{0,(UINT)(y*S),0,(UINT)(512*S),(UINT)((y+224)*S),1};
+    ctx->CopySubresourceRegion(mhq_tex,0,0,y*S,0,source->tex,0,&box);
+    return half;
+}
+static void mhq_read_end(const CopyInfo& r,int half) {
+    if (half < 0) return;
+    // Validate the later native upload against the exact CPU-visible readback, not g_out.
+    for (int y=0;y<224;y+=8) for(int x=0;x<512;x+=8)
+        mhq_rgb[(half*28+y/8)*64+x/8] = read_pixel_m(shadow,r.spsm,x,y,r.sbp,r.sbw)&0xFFFFFFu;
+    mhq_phase=half+1;
+    if (half==1) log_write(LOG_GS,"MENU_HQ captured: bp=%x scale=%d %dx%d",mhq_base,S,512*S,448*S);
+}
+static void mhq_check_upload(const UploadInfo& u,const u8* data,size_t len) {
+    if (u.dbp!=0x2a20 || u.dbw!=8 || u.dpsm!=PSMCT32 || u.dx!=0 || u.dy!=0 || u.w!=512 || u.h!=512) return;
+    mhq_upload_frame=~0ull;
+    if (S<=1 || mhq_phase!=2 || !mhq_srv || mhq_scale!=S || !data || len<512u*512u*4u) return;
+    if (!mhq_verified && g_frame-mhq_frame>4) return;
+    unsigned equal=0;
+    for(int y=0;y<448;y+=8) for(int x=0;x<512;x+=8) {
+        u32 pixel; memcpy(&pixel,data+((size_t)y*512+x)*4,4);
+        if ((pixel&0xFFFFFFu)==mhq_rgb[(y/8)*64+x/8]) ++equal;
+    }
+    // Conservative identity check: at least 98% of 3584 RGB samples must agree.
+    const bool match=equal*100u>=64u*56u*98u;
+    if (match) { mhq_verified=true; mhq_upload_frame=g_frame; }
+    else { mhq_verified=false; }
+    static unsigned rejects=0;
+    if (!match && rejects++<12) log_write(LOG_GS,"MENU_HQ fallback: native RGB identity %u/3584",equal);
+}
+// GR3_MENU_HQ_V02 END capture helpers
+
 void on_upload(const UploadInfo& u, const u8* data, size_t len) {
     flush();
+    mhq_check_upload(u,data,len); // GR3_MENU_HQ_V02
     // blocks only partly covered keep data from before: make the shadow copy current for them
     std::vector<u32> partial, all;
     for_rect_blocks(u.dpsm, u.dbp, u.dbw, (int)u.dx, (int)u.dy, (int)(u.dx + u.w), (int)(u.dy + u.h), [&](u32 b, bool full) {
@@ -2340,10 +2475,12 @@ void on_represent() {
 
 void on_readback(const CopyInfo& r) {
     flush();
+    const int mhq_half = mhq_read_start(r); // GR3_MENU_HQ_V02
     std::vector<u32> blocks;
     for_rect_blocks(r.spsm, r.sbp, r.sbw, (int)r.sx, (int)r.sy, (int)(r.sx + r.w), (int)(r.sy + r.h), [&](u32 b, bool) { blocks.push_back(b); });
     g_why = "readback to EE";
     make_shadow_current(blocks);
+    mhq_read_end(r,mhq_half); // GR3_MENU_HQ_V02
 }
 
 const u32* memory() { return shadow; }
@@ -2389,6 +2526,7 @@ std::string stats() {
 // copies it out; loading replaces it, so every surface and cached texture refreshes from it.
 void state_vram(u8* vram, u32* clut, bool load) {
     flush();
+    if (load) mhq_reset(); // GR3_MENU_HQ_V02
     if (!load) {
         std::vector<u32> stale;
         for (u32 b = 0; b < 16384; b++)
