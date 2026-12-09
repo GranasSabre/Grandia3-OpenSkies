@@ -1,15 +1,9 @@
 // Win32 window, D3D11 presentation, config file, input.
 #include "platform.h"
-#include "coop_input.h"
-#include "coop_battle_assignment.h"
-#include "coop_turn_rumble.h"
-#include "coop_turn_indicator.h"
-#include "coop_player_names.h"
 #include "../memory.h"
 #include "../ee/kernel.h"
 #include "../savestate.h"
 #include "subtitles.h"
-#include "hdmovies.h"
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
@@ -20,11 +14,6 @@
 #include <atomic>
 #include <condition_variable>
 #include <cmath>
-#include <algorithm>
-
-// COOP_CONTEXT_TRACE_V020
-// COOP_BATTLE_PROBE_V030
-namespace kernel { void coop_trace_advance(); bool coop_exploration_detected(); void coop_battle_probe_request(); }
 
 namespace platform {
 
@@ -34,68 +23,6 @@ static bool g_console = false;
 
 Config& config() { return g_cfg; }
 bool console_enabled() { return g_console; }
-
-// COOP_EXPLORATION_V022: setting independent of player assignment.
-static std::atomic<bool> g_coop_host_only{false};
-bool coop_host_only() { return g_coop_host_only.load(); }
-void set_coop_host_only(bool value) { g_coop_host_only.store(value); }
-static bool coop_restrict_input() { return coop_host_only() && kernel::coop_exploration_detected(); }
-// COOP_BATTLE_ASSIGNMENT_V032: EE publishes read-only validated state.
-static std::atomic<unsigned> g_coop_battle_tag{0};
-static std::atomic<std::uint64_t> g_coop_battle_party{0};
-static std::atomic<int> g_coop_battle_owners[coop_battle_assignment::count]{};
-// COOP_TURN_VIBRATION_V040: independent notification settings.
-// COOP_TURN_INDICATOR_V042
-// COOP_PLAYER_NAMES_V044
-static coop_player_names::Store g_coop_player_names;
-std::wstring coop_player_name(int seat) { return g_coop_player_names.get(seat); }
-void set_coop_player_name(int seat,const std::wstring& name) { g_coop_player_names.set(seat,name); }
-unsigned coop_player_name_revision() { return g_coop_player_names.revision(); }
-std::wstring coop_player_label(int seat) {
-    static const wchar_t* labels[]={L"Spieler 1",L"Spieler 2",L"Spieler 3",L"Spieler 4"};
-    if (seat<0 || seat>=4) return tr(L"Alle Spieler");
-    auto name=coop_player_name(seat);
-    return name.empty()?std::wstring(tr(labels[seat])):L"P"+std::to_wstring(seat+1)+L" - "+name;
-}
-static std::atomic<bool> g_coop_turn_indicator{true};
-static std::atomic<unsigned> g_coop_turn_connected{0};
-bool coop_turn_indicator_enabled() { return g_coop_turn_indicator.load(); }
-void set_coop_turn_indicator(bool v) { g_coop_turn_indicator.store(v); }
-static std::atomic<bool> g_coop_turn_vibration{true};
-static std::atomic<int> g_coop_turn_strength{40}, g_coop_turn_duration{200};
-static std::atomic<std::uint64_t> g_coop_turn_event{0};
-bool coop_turn_vibration() { return g_coop_turn_vibration.load(); }
-int coop_turn_strength() { return g_coop_turn_strength.load(); }
-int coop_turn_duration() { return g_coop_turn_duration.load(); }
-void set_coop_turn_vibration(bool v) { g_coop_turn_vibration.store(v); }
-void set_coop_turn_strength(int v) { g_coop_turn_strength.store(coop_turn_rumble::strength(v)); }
-void set_coop_turn_duration(int v) { g_coop_turn_duration.store(coop_turn_rumble::duration(v)); }
-
-void coop_publish_battle(unsigned tag, std::uint64_t party) {
-    g_coop_battle_party.store(party, std::memory_order_release);
-    g_coop_battle_tag.store(tag, std::memory_order_release);
-    const auto event=g_coop_turn_event.load(std::memory_order_relaxed);
-    const auto next=coop_turn_rumble::next_event(event,tag);
-    if (next!=event) g_coop_turn_event.store(next,std::memory_order_release);
-}
-unsigned coop_active_battle_tag() { return g_coop_battle_tag.load(std::memory_order_acquire); }
-std::uint64_t coop_battle_party() { return g_coop_battle_party.load(std::memory_order_acquire); }
-int coop_battle_owner(unsigned tag) {
-    const int i = coop_battle_assignment::index(tag);
-    return i<0 ? 0 : g_coop_battle_owners[i].load(std::memory_order_relaxed);
-}
-void set_coop_battle_owner(unsigned tag, int owner) {
-    const int i = coop_battle_assignment::index(tag);
-    if (i>=0) g_coop_battle_owners[i].store(coop_battle_assignment::normalize(owner), std::memory_order_relaxed);
-}
-
-static std::atomic<unsigned> g_coop_mode{2u << 1};
-unsigned coop_mode() { return g_coop_mode.load(); }
-int coop_players(unsigned mode) { return int(mode >> 1); }
-bool coop_enabled(unsigned mode) { return (mode & 1u) != 0; }
-void set_coop_mode(bool enabled, int players) {
-    g_coop_mode.store((unsigned(std::clamp(players, 2, 4)) << 1) | unsigned(enabled));
-}
 
 // libpad bit order: SELECT L3 R3 START UP RIGHT DOWN LEFT L2 R2 L1 R1 TRI CIRCLE CROSS SQUARE
 static const char* PADNAMES[16] = {"select", "l3", "r3", "start", "up", "right", "down", "left",
@@ -178,10 +105,6 @@ bool is_steam_deck() {
 std::string steam_deck_info() { return is_steam_deck() ? "yes (" + g_deck_why + ")" : "no"; }
 
 void apply_patches() {
-    // Slot 5 retains the validated binary patch; slot 6 is an offset-reduction scalar.
-    const int blur = g_cfg.blur_intensity < 0 ? 0 : (g_cfg.blur_intensity > 100 ? 100 : g_cfg.blur_intensity);
-    g_ee_patch[5] = (blur == 0);
-    g_ee_patch[6] = blur == 0 ? 0 : 100 - blur;
     g_ee_patch[0] = g_cfg.widescreen_hack && g_cfg.aspect != 4;  // aspect 4: hook_projection instead
     g_ee_patch[4] = g_cfg.widescreen_hack && g_cfg.aspect == 3;  // 16:10 variant (wins over patch 0)
 }
@@ -239,10 +162,6 @@ float text_scale() {
 
 void load_config(const std::string& path) {
     g_cfg_path = path;
-    for (int p=0;p<4;++p) set_coop_player_name(p,L"");
-    set_coop_turn_indicator(true);
-    set_coop_turn_vibration(true); set_coop_turn_strength(40); set_coop_turn_duration(200);
-    for (const auto& character : coop_battle_assignment::characters) set_coop_battle_owner(character.tag,0);
     default_input(g_cfg);
     FILE* f = fopen(path.c_str(), "r");
     if (!f) {
@@ -261,9 +180,6 @@ void load_config(const std::string& path) {
         save_config();
         return;
     }
-    bool co_op = false;
-    int co_op_players = 2;
-    bool co_op_host_only = false;
     char line[512];
     static const char* KEYNAMES[16] = {"select", "l3", "r3", "start", "up", "right", "down", "left",
                                        "l2", "r2", "l1", "r1", "triangle", "circle", "cross", "square"};
@@ -283,34 +199,11 @@ void load_config(const std::string& path) {
         else if (k == "internal_scale") g_cfg.internal_scale = iv < 0 ? 0 : (iv > 8 ? 8 : iv);
         else if (k == "widescreen_hack") g_cfg.widescreen_hack = iv != 0;
         else if (k == "remove_letterbox") g_cfg.remove_letterbox = iv != 0;
-        else if (k == "disable_blur") g_cfg.blur_intensity = iv != 0 ? 0 : 100; // legacy INI
-        else if (k == "blur_intensity") g_cfg.blur_intensity = iv < 0 ? 0 : (iv > 100 ? 100 : iv);
         else if (k == "hud_fix") g_cfg.hud_fix = iv != 0;
-        else if (k == "coop_enabled") co_op = iv != 0;
-        else if (k == "coop_players") co_op_players = iv;
-        else if (k == "coop_host_only") co_op_host_only = iv == 1;
-        else if (k == "coop_battle_yuki") set_coop_battle_owner(0x8306u,iv);
-        else if (k == "coop_battle_alfina") set_coop_battle_owner(0x830Bu,iv);
-        else if (k == "coop_battle_miranda") set_coop_battle_owner(0x8312u,iv);
-        else if (k == "coop_battle_alonso") set_coop_battle_owner(0x831Au,iv);
-        else if (k == "coop_player_1_name") set_coop_player_name(0,coop_player_names::decode(v));
-        else if (k == "coop_player_2_name") set_coop_player_name(1,coop_player_names::decode(v));
-        else if (k == "coop_player_3_name") set_coop_player_name(2,coop_player_names::decode(v));
-        else if (k == "coop_player_4_name") set_coop_player_name(3,coop_player_names::decode(v));
-        else if (k == "coop_turn_indicator") set_coop_turn_indicator(iv!=0);
-        else if (k == "coop_turn_vibration") set_coop_turn_vibration(iv!=0);
-        else if (k == "coop_turn_strength") set_coop_turn_strength(iv);
-        else if (k == "coop_turn_duration") set_coop_turn_duration(iv);
         else if (k == "vibration") g_cfg.vibration = iv != 0;
         else if (k == "camera_invert_x") g_cfg.camera_invert_x = iv != 0;
         else if (k == "disc") g_cfg.disc = iv == 2 ? 2 : 1;
         else if (k == "lod_scale") g_cfg.lod_scale = iv != 0;
-#if defined(GR3_HD_MOVIES)
-        else if (k == "hd_movies") {
-            g_cfg.hd_movies = iv != 0;
-            hdmovies::set_enabled(g_cfg.hd_movies);
-        }
-#endif
         else if (k == "hd_textures") g_cfg.hd_textures = iv != 0;
         else if (k == "sharp_text") g_cfg.sharp_text = iv != 0;
         else if (k == "texture_dump") g_cfg.texture_dump = iv != 0;
@@ -362,8 +255,6 @@ void load_config(const std::string& path) {
         }
     }
     fclose(f);
-    set_coop_host_only(co_op_host_only);
-    set_coop_mode(co_op, co_op_players);
 }
 
 void save_config() {
@@ -386,13 +277,9 @@ void save_config() {
     fprintf(f, "; widescreen: 16:9 view of the 3D scenes (F6 toggles in game; 2D menus are stretched)\n");
     fprintf(f, "widescreen_hack = %d\n", g_cfg.widescreen_hack);
     fprintf(f, "; remove the black bars of cutscenes and battles (experimental)\nremove_letterbox = %d\n", g_cfg.remove_letterbox);
-    fprintf(f, "; blur offset amplitude: 0 = disabled, 100 = original (experimental)\nblur_intensity = %d\n", g_cfg.blur_intensity);
     fprintf(f, "; widescreen: menus, text and map keep their 4:3 proportions (gpu renderer)\nhud_fix = %d\n", g_cfg.hud_fix);
     fprintf(f, "; texture detail follows the internal resolution (sharper mip levels, gpu renderer)\nlod_scale = %d\n", g_cfg.lod_scale);
     fprintf(f, "; HD textures from the folder \"textures\" (gpu renderer, F8 toggles in game)\nhd_textures = %d\n", g_cfg.hd_textures);
-#if defined(GR3_HD_MOVIES)
-    fprintf(f, "; external MP4 movies from the movies folder\nhd_movies = %d\n", g_cfg.hd_movies);
-#endif
     fprintf(f, "; sharp text: smooth glyph contours at high internal resolution (gpu renderer)\nsharp_text = %d\n", g_cfg.sharp_text);
     fprintf(f, "; write every new texture to the folder \"texdump\" (for making texture packs)\ntexture_dump = %d\n", g_cfg.texture_dump);
     fprintf(f, "; HD textures: detail level bias (negative = sharper, e.g. -0.5)\nhd_lod_bias = %.2f\n", g_cfg.hd_lod_bias);
@@ -420,18 +307,6 @@ void save_config() {
     fprintf(f, "integer_scaling = %d\n", g_cfg.integer_scaling);
     fprintf(f, "show_fps = %d\n", g_cfg.show_fps);
     fprintf(f, "; 1 = normal game speed, 0 = fast forward (4 times as fast, like holding Tab)\nframe_limit = %d\n", g_cfg.frame_limit);
-    const unsigned mode = coop_mode();
-    fprintf(f, "\n[Multiplayer]\n; experimental shared input on PC (0 = original solo input)\ncoop_enabled = %d\ncoop_players = %d\n",
-            int(coop_enabled(mode)), coop_players(mode));
-    fprintf(f, "; 0 = all players; 1 = host only when exploration is detected (experimental)\ncoop_host_only = %d\n", int(coop_host_only()));
-    fprintf(f, "; battle character assignment: 0 = shared, 1..4 = player seat\n");
-    for (const auto& character : coop_battle_assignment::characters)
-        fprintf(f, "%s = %d\n", character.key, coop_battle_owner(character.tag));
-    fprintf(f, "; optional UTF-8 player names, max 16 characters\n");
-    for (int p=0;p<4;++p) fprintf(f, "coop_player_%d_name = %s\n", p+1,coop_player_names::encode(coop_player_name(p)).c_str());
-    fprintf(f, "; battle turn indicator (0 = hidden, 1 = shown)\ncoop_turn_indicator = %d\n", int(coop_turn_indicator_enabled()));
-    fprintf(f, "; turn vibration: strength 10..100, duration 100/200/300/500 ms\ncoop_turn_vibration = %d\ncoop_turn_strength = %d\ncoop_turn_duration = %d\n",
-            int(coop_turn_vibration()), coop_turn_strength(), coop_turn_duration());
     fprintf(f, "\n[Audio]\nenabled = %d\n; volume: 0..100\nvolume = %d\n", g_cfg.audio_enabled, g_cfg.volume);
     fprintf(f, "; separate volumes 0..100: music, speech, sound effects, movies\nvolume_music = %d\nvolume_voice = %d\nvolume_sfx = %d\nvolume_movie = %d\n",
             g_cfg.vol_music, g_cfg.vol_voice, g_cfg.vol_sfx, g_cfg.vol_movie);
@@ -499,11 +374,6 @@ static ID3D11ShaderResourceView* g_fps_srv;
 static int g_fps_w = 0, g_fps_h = 0;
 static u64 g_fps_version = 0;
 static std::vector<u32> g_fps_px;
-static ID3D11Texture2D* g_turn_hud_tex=nullptr;
-static ID3D11ShaderResourceView* g_turn_hud_srv=nullptr;
-static int g_turn_hud_w=0,g_turn_hud_h=0;
-static u64 g_turn_hud_version=0;
-static std::vector<u32> g_turn_hud_px;
 static float g_pic_x = 0, g_pic_y = 0;  // top-left of the game picture in the window
 static float g_pic_w = 0, g_pic_h = 0;
 // cutscene subtitle (option subtitles)
@@ -521,6 +391,13 @@ static ID3D11Texture2D* g_bb_staging;          // --shots-final readback
 static int g_bb_w = 0, g_bb_h = 0;
 bool g_shots_final = false;
 static bool g_final_shot_req = false;
+static std::mutex g_thumb_mu;
+static std::string g_thumb_path;  // savestate preview requested (written from the next picture)
+void request_thumbnail(const std::string& path) {
+    std::lock_guard<std::mutex> lk(g_thumb_mu);
+    g_thumb_path = path;
+}
+static void write_bmp(const std::string& path, const u32* px, int w, int h, int stride);
 static std::atomic<bool> g_closed{false};
 static bool g_is_fullscreen = false;
 static RECT g_windowed_rect;
@@ -632,123 +509,38 @@ void set_fullscreen_public(bool fs) { set_fullscreen(fs); }
 static std::atomic<bool> g_gpu_mode{false};       // GPU renderer: its thread presents, the UI thread only pumps messages
 static std::atomic<bool> g_resize_pending{false};
 
-static void coop_turn_rumble_tick();
-static void coop_turn_rumble_shutdown();
-// GR3_WINDOW_QOL_V01: UI-thread-only cursor and power management.
-// Use SetCursor, not ShowCursor: the latter has a per-thread display counter.
-static constexpr UINT_PTR GR3_QOL_TIMER = 0x4753;
-static constexpr ULONGLONG GR3_CURSOR_IDLE_MS = 2000;
-static POINT gr3_cursor_last_pos{};
-static ULONGLONG gr3_cursor_last_move = 0;
-static bool gr3_cursor_tracking = false;
-static bool gr3_cursor_hidden = false;
-static bool gr3_power_held = false;
-static bool gr3_power_error_logged = false;
-static ULONGLONG gr3_power_retry_at = 0;
-
-static bool gr3_game_foreground(HWND h) {
-    return IsWindowVisible(h) && !IsIconic(h) && GetForegroundWindow() == h;
-}
-
-static bool gr3_cursor_in_client(HWND h, POINT* screen) {
-    if (!gr3_game_foreground(h) || !GetCursorPos(screen) || WindowFromPoint(*screen) != h)
-        return false;
-    POINT client = *screen;
-    RECT rect{};
-    return ScreenToClient(h, &client) && GetClientRect(h, &rect) && PtInRect(&rect, client);
-}
-
-static void gr3_cursor_reset() {
-    // Outside the client area, let the OS/other windows choose their own cursor.
-    if (gr3_cursor_hidden) SetCursor(LoadCursor(nullptr, IDC_ARROW));
-    gr3_cursor_hidden = false;
-    gr3_cursor_tracking = false;
-}
-
-static bool gr3_cursor_update(HWND h, bool activity = false, bool force_cursor = false) {
-    POINT pos{};
-    if (!gr3_cursor_in_client(h, &pos)) {
-        gr3_cursor_reset();
-        return false;
-    }
-    const ULONGLONG now = GetTickCount64();
-    if (activity || !gr3_cursor_tracking || pos.x != gr3_cursor_last_pos.x || pos.y != gr3_cursor_last_pos.y) {
-        gr3_cursor_last_pos = pos;
-        gr3_cursor_last_move = now;
-        gr3_cursor_tracking = true;
-    }
-    const bool hide = now - gr3_cursor_last_move >= GR3_CURSOR_IDLE_MS;
-    if (force_cursor || activity || hide != gr3_cursor_hidden)
-        SetCursor(hide ? nullptr : LoadCursor(nullptr, IDC_ARROW));
-    gr3_cursor_hidden = hide;
-    return true;
-}
-
-static void gr3_power_update(HWND h, bool release = false) {
-    const bool want = !release && gr3_game_foreground(h);
-    if (want == gr3_power_held) return;
-    const ULONGLONG now = GetTickCount64();
-    if (want && now < gr3_power_retry_at) return;
-    const EXECUTION_STATE flags = want
-        ? (ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
-        : ES_CONTINUOUS;
-    if (SetThreadExecutionState(flags)) {
-        gr3_power_held = want;
-        gr3_power_error_logged = false;
-        gr3_power_retry_at = 0;
-        log_write(LOG_MAIN, "power: idle inhibition %s", want ? "requested" : "released");
-    } else {
-        if (!gr3_power_error_logged) {
-            log_write(LOG_MAIN, "power: SetThreadExecutionState failed (error %lu)", GetLastError());
-            gr3_power_error_logged = true;
-        }
-        gr3_power_retry_at = now + 5000;
-    }
-}
-
-static void gr3_qol_tick(HWND h) {
-    gr3_cursor_update(h);
-    gr3_power_update(h);
-}
+// full screen: the mouse pointer disappears two seconds after the mouse stopped moving
+static ULONGLONG g_mouse_moved = 0;
+static bool cursor_hidden() { return g_is_fullscreen && GetTickCount64() - g_mouse_moved > 2000; }
 
 static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
-    case WM_TIMER:
-        if (wp == GR3_QOL_TIMER) { gr3_qol_tick(h); return 0; }
+    case WM_MOUSEMOVE: {
+        static LPARAM last = -1;
+        if (lp != last) {  // Windows also sends it without a move
+            last = lp;
+            g_mouse_moved = GetTickCount64();
+        }
         break;
+    }
     case WM_SETCURSOR:
-        if (LOWORD(lp) == HTCLIENT && gr3_cursor_update(h, false, true)) return TRUE;
+        if (LOWORD(lp) == HTCLIENT && cursor_hidden()) { SetCursor(nullptr); return TRUE; }
         break;
-    case WM_MOUSEMOVE:
-        // Compare real positions: synthetic WM_MOUSEMOVE must not reset the idle clock.
-        gr3_cursor_update(h);
-        break;
-    case WM_LBUTTONDOWN:
-    case WM_RBUTTONDOWN:
-    case WM_MBUTTONDOWN:
-    case WM_XBUTTONDOWN:
-    case WM_MOUSEWHEEL:
-    case WM_MOUSEHWHEEL:
-        gr3_cursor_update(h, true, true);
-        break;
-    case WM_ACTIVATE:
-        if (LOWORD(wp) == WA_INACTIVE) {
-            gr3_cursor_reset();
-            gr3_power_update(h, true);
-        } else {
-            gr3_cursor_reset();
-            gr3_qol_tick(h);
+    case WM_TIMER:
+        if (wp == 77) {
+            POINT pt;
+            RECT rc;
+            if (cursor_hidden() && GetCursorPos(&pt) && GetWindowRect(h, &rc) && PtInRect(&rc, pt) && GetForegroundWindow() == h)
+                SetCursor(nullptr);
+            return 0;
         }
         break;
     case WM_CLOSE:
-        coop_turn_rumble_shutdown();
+        set_vibration(0, 0);
         g_closed = true;
         DestroyWindow(h);
         return 0;
     case WM_DESTROY:
-        KillTimer(h, GR3_QOL_TIMER);
-        gr3_cursor_reset();
-        gr3_power_update(h, true);
         PostQuitMessage(0);
         return 0;
     case WM_SIZE:
@@ -756,38 +548,12 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         else resize_swap();
         return 0;
     case WM_SYSKEYDOWN:
-        // COOP_CONTEXT_HOTKEY_V021: diagnostic, independent of co-op mode.
-        // Catch F10 on both ordinary and system keyboard messages; F2 is a fallback.
-        if (wp == VK_F2 && (GetKeyState(VK_SHIFT) & 0x8000)) {
-            if (!(lp & 0x40000000) && !overlay_open()) kernel::coop_battle_probe_request();
-            return 0;
-        }
-        if (wp == VK_F10 || wp == VK_F2) {
-            if (!(lp & 0x40000000)) kernel::coop_trace_advance();
-            return 0;
-        }
         if (wp == VK_RETURN) { set_fullscreen(!g_is_fullscreen); return 0; }
         if (wp == VK_F4) break;
         g_keys[wp & 0xFF] = true;
         return 0;
-    case WM_CHAR:
-        if (overlay_handle_char(static_cast<wchar_t>(wp))) return 0;
-        break;
     case WM_KEYDOWN:
-        // COOP_CONTEXT_HOTKEY_V021: diagnostic, independent of co-op mode.
-        // Catch F10 on both ordinary and system keyboard messages; F2 is a fallback.
-        if (wp == VK_F2 && (GetKeyState(VK_SHIFT) & 0x8000)) {
-            if (!(lp & 0x40000000) && !overlay_open()) kernel::coop_battle_probe_request();
-            return 0;
-        }
-        if (wp == VK_F10 || wp == VK_F2) {
-            if (!(lp & 0x40000000)) kernel::coop_trace_advance();
-            return 0;
-        }
-        if (overlay_open() && wp != VK_F11) {
-            if (wp!=VK_RETURN || !(lp & 0x40000000)) overlay_handle_key((int)wp);
-            return 0;
-        }
+        if (overlay_open() && wp != VK_F11) { overlay_handle_key((int)wp); return 0; }
         if (wp == VK_F11) { set_fullscreen(!g_is_fullscreen); return 0; }
         if (wp == VK_F1) { overlay_set_open(true); return 0; }
         if (wp == VK_F5) { if (!(lp & 0x40000000)) ss::request_save(g_cfg.state_slot); return 0; }  // no key repeat
@@ -928,11 +694,10 @@ bool init_video() {
     g_dev->CreateBuffer(&bd, nullptr, &g_cb_cas);
 
     ShowWindow(g_hwnd, SW_SHOW);
-    // WM_TIMER on the same thread that owns the window and execution-state request.
-    if (!SetTimer(g_hwnd, GR3_QOL_TIMER, 100, nullptr))
-        log_write(LOG_MAIN, "window QoL: SetTimer failed, using message-loop polling");
-    gr3_qol_tick(g_hwnd);
     if (g_cfg.fullscreen) set_fullscreen(true);
+    SetTimer(g_hwnd, 77, 500, nullptr);  // hides the mouse pointer in full screen
+    // no screen saver or sleep while the game runs (the PC resumed from sleep with a lost graphics device)
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
     return true;
 }
 
@@ -1029,18 +794,6 @@ static void render() {
 
 // Draws the frame texture letterboxed into the back buffer and presents.
 static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
-#if defined(GR3_HD_MOVIES)
-    const int native_tex_h = tex_h;
-    bool hd_movie = false;
-    if (auto* hd = hdmovies::frame(g_dev, g_ctx)) {
-        srv = hd;
-        tex_w = hdmovies::width();
-        tex_h = hdmovies::height();
-        hd_movie = true;
-    }
-#else
-    const int native_tex_h = tex_h;
-#endif
     RECT cr;
     GetClientRect(g_hwnd, &cr);
     float ww = (float)(cr.right - cr.left), wh = (float)(cr.bottom - cr.top);
@@ -1054,30 +807,15 @@ static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
         float w = ww, h = wh;
         if (w / h > ar) w = h * ar;
         else h = w / ar;
-        if (g_cfg.integer_scaling && native_tex_h > 0) {
-            float k = floorf(h / native_tex_h);
-            if (k >= 1) { h = k * native_tex_h; w = h * ar; }
+        if (g_cfg.integer_scaling && tex_h > 0) {
+            float k = floorf(h / tex_h);
+            if (k >= 1) { h = k * tex_h; w = h * ar; }
         }
         float x = (ww - w) * 0.5f, y = (wh - h) * 0.5f;
         g_pic_x = x;
         g_pic_y = y;
         g_pic_w = w;
         g_pic_h = h;
-#if defined(GR3_HD_MOVIES)
-        // Fit the active video within the original movie canvas.
-        // Keep g_pic_* unchanged for subtitles and overlays.
-        if (hd_movie && tex_w > 0 && tex_h > 0) {
-            constexpr float movie_canvas_ar = 640.0f / 448.0f;
-            const float movie_ar = (float)tex_w / (float)tex_h;
-            float fw = 1.0f, fh = 1.0f;
-            if (movie_ar >= movie_canvas_ar) fh = movie_canvas_ar / movie_ar;
-            else fw = movie_ar / movie_canvas_ar;
-            x += w * (1.0f - fw) * 0.5f;
-            y += h * (1.0f - fh) * 0.5f;
-            w *= fw;
-            h *= fh;
-        }
-#endif
         // sharpening: scale into an intermediate picture, then sharpen it into the back buffer
         bool cas = g_cfg.sharpen > 0 && g_ps_cas;
         if (cas && (g_mid_w != (int)ww || g_mid_h != (int)wh)) {
@@ -1138,6 +876,59 @@ static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
             g_ctx->PSSetShaderResources(0, 1, &g_mid_srv);
             g_ctx->Draw(4, 0);
             g_ctx->PSSetShaderResources(0, 1, &none);
+        }
+    }
+    std::string thumb;
+    {
+        std::lock_guard<std::mutex> lk(g_thumb_mu);
+        if (!g_thumb_path.empty() && srv && !overlay_open() && !skip_active()) thumb.swap(g_thumb_path);
+    }
+    if (!thumb.empty()) {
+        // savestate preview: the picture area of the back buffer, box-filtered down to 480 pixels wide
+        ID3D11Texture2D* bb = nullptr;
+        if (SUCCEEDED(g_swap->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&bb))) {
+            D3D11_TEXTURE2D_DESC td;
+            bb->GetDesc(&td);
+            if (!g_bb_staging || g_bb_w != (int)td.Width || g_bb_h != (int)td.Height) {
+                if (g_bb_staging) g_bb_staging->Release();
+                td.Usage = D3D11_USAGE_STAGING;
+                td.BindFlags = 0;
+                td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                td.MiscFlags = 0;
+                g_bb_staging = nullptr;
+                g_dev->CreateTexture2D(&td, nullptr, &g_bb_staging);
+                g_bb_w = (int)td.Width;
+                g_bb_h = (int)td.Height;
+            }
+            D3D11_MAPPED_SUBRESOURCE m;
+            if (g_bb_staging) {
+                g_ctx->CopyResource(g_bb_staging, bb);
+                if (SUCCEEDED(g_ctx->Map(g_bb_staging, 0, D3D11_MAP_READ, 0, &m))) {
+                    int x0 = std::max(0, (int)g_pic_x), y0 = std::max(0, (int)g_pic_y);
+                    int pw = std::min(g_bb_w - x0, (int)g_pic_w), ph = std::min(g_bb_h - y0, (int)g_pic_h);
+                    if (pw > 16 && ph > 16) {
+                        int tw = std::min(480, pw), th = std::max(1, (int)((double)ph * tw / pw + 0.5));
+                        std::vector<u32> out((size_t)tw * th);
+                        const u32* src = (const u32*)m.pData;
+                        int pitch = (int)(m.RowPitch / 4);
+                        for (int y = 0; y < th; y++)
+                            for (int x = 0; x < tw; x++) {
+                                int sx0 = x0 + x * pw / tw, sx1 = std::max(sx0 + 1, x0 + (x + 1) * pw / tw);
+                                int sy0 = y0 + y * ph / th, sy1 = std::max(sy0 + 1, y0 + (y + 1) * ph / th);
+                                u32 r = 0, g = 0, b = 0, n = 0;
+                                for (int yy = sy0; yy < sy1; yy++)
+                                    for (int xx = sx0; xx < sx1; xx++) {
+                                        u32 c = src[(size_t)yy * pitch + xx];
+                                        r += c & 255; g += (c >> 8) & 255; b += (c >> 16) & 255; n++;
+                                    }
+                                out[(size_t)y * tw + x] = 0xFF000000u | (b / n) << 16 | (g / n) << 8 | (r / n);
+                            }
+                        write_bmp(thumb, out.data(), tw, th, tw);
+                    }
+                    g_ctx->Unmap(g_bb_staging, 0);
+                }
+            }
+            bb->Release();
         }
     }
     if ((overlay_open() || skip_active() || notice_active()) && g_ps_overlay && g_blend_alpha) {
@@ -1309,66 +1100,6 @@ static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
             }
         }
     }
-
-    // COOP_TURN_INDICATOR_V042: independent cached texture; no collision with
-    // F1, savestate notices, FPS or subtitle textures. No extra controller poll.
-    if (coop_turn_indicator_enabled() && !overlay_open() && !skip_active() &&
-        srv && g_ps_overlay && g_blend_alpha && g_pic_w>0 && g_pic_h>0) {
-        const unsigned mode=coop_mode();
-        const unsigned tag=coop_active_battle_tag();
-        const auto turn=coop_turn_indicator::view(coop_enabled(mode),tag,coop_battle_owner(tag),
-            g_coop_turn_connected.load(std::memory_order_acquire),coop_players(mode));
-        if (turn.tag) {
-            int ow=0, oh=0;
-            u64 ver=g_turn_hud_version;
-            if (coop_turn_pixels(int(g_pic_h*0.86f),turn.tag,turn.selected,turn.fallback,g_turn_hud_px,ow,oh,ver)
-                && ow>0 && oh>0) {
-                if (!g_turn_hud_srv || ow!=g_turn_hud_w || oh!=g_turn_hud_h) {
-                    if (g_turn_hud_srv) g_turn_hud_srv->Release();
-                    if (g_turn_hud_tex) g_turn_hud_tex->Release();
-                    g_turn_hud_srv=nullptr; g_turn_hud_tex=nullptr; g_turn_hud_version=0;
-                    D3D11_TEXTURE2D_DESC td{};
-                    td.Width=UINT(ow); td.Height=UINT(oh); td.MipLevels=1; td.ArraySize=1;
-                    td.Format=DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count=1;
-                    td.Usage=D3D11_USAGE_DEFAULT; td.BindFlags=D3D11_BIND_SHADER_RESOURCE;
-                    if (SUCCEEDED(g_dev->CreateTexture2D(&td,nullptr,&g_turn_hud_tex)))
-                        g_dev->CreateShaderResourceView(g_turn_hud_tex,nullptr,&g_turn_hud_srv);
-                    g_turn_hud_w=ow; g_turn_hud_h=oh;
-                }
-                if (g_turn_hud_srv && ver!=g_turn_hud_version) {
-                    g_ctx->UpdateSubresource(g_turn_hud_tex,0,nullptr,g_turn_hud_px.data(),ow*4,0);
-                    g_turn_hud_version=ver;
-                }
-                if (g_turn_hud_srv && coop_active_battle_tag()==turn.tag && coop_mode()==mode &&
-                    coop_turn_indicator_enabled() && !overlay_open()) {
-                    const float margin=g_pic_h*0.016f;
-                    const float scale=std::min(1.0f,std::min((g_pic_w-2*margin)/ow,(g_pic_h-2*margin)/oh));
-                    if (scale>0) {
-                        const float dw=ow*scale, dh=oh*scale;
-                        const float x=g_pic_x+g_pic_w-margin-dw, y=g_pic_y+margin;
-                        float cbo[8]={x/ww,y/wh,dw/ww,dh/wh,0,0,0,0};
-                        D3D11_MAPPED_SUBRESOURCE mo{};
-                        if (SUCCEEDED(g_ctx->Map(g_cb_cas,0,D3D11_MAP_WRITE_DISCARD,0,&mo))) {
-                            memcpy(mo.pData,cbo,sizeof(cbo)); g_ctx->Unmap(g_cb_cas,0);
-                            D3D11_VIEWPORT vp{0,0,ww,wh,0,1};
-                            g_ctx->RSSetViewports(1,&vp);
-                            g_ctx->OMSetRenderTargets(1,&g_rtv,nullptr);
-                            float bf[4]={0,0,0,0};
-                            g_ctx->OMSetBlendState(g_blend_alpha,bf,0xFFFFFFFF);
-                            g_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-                            g_ctx->IASetInputLayout(nullptr); g_ctx->VSSetShader(g_vs,nullptr,0);
-                            g_ctx->VSSetConstantBuffers(0,1,&g_cb_cas); g_ctx->PSSetConstantBuffers(0,1,&g_cb_cas);
-                            g_ctx->PSSetShader(g_ps_overlay,nullptr,0);
-                            g_ctx->PSSetShaderResources(0,1,&g_turn_hud_srv); g_ctx->PSSetSamplers(0,1,&g_samp_lin);
-                            g_ctx->Draw(4,0);
-                            ID3D11ShaderResourceView* none=nullptr;
-                            g_ctx->PSSetShaderResources(0,1,&none); g_ctx->OMSetBlendState(nullptr,bf,0xFFFFFFFF);
-                        }
-                    }
-                }
-            }
-        }
-    }
     if (g_final_shot_req) {
         g_final_shot_req = false;
         ID3D11Texture2D* bb = nullptr;
@@ -1397,7 +1128,11 @@ static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
             bb->Release();
         }
     }
-    g_swap->Present(g_cfg.vsync && !skip_active() ? 1 : 0, 0);
+    HRESULT phr = g_swap->Present(g_cfg.vsync && !skip_active() ? 1 : 0, 0);
+    static int present_errors = 0;
+    if (FAILED(phr) && present_errors++ < 5)
+        log_write(LOG_MAIN, "present failed: hr %08lx, device removed reason %08lx", (unsigned long)phr,
+                  (unsigned long)(g_dev ? g_dev->GetDeviceRemovedReason() : 0));
 }
 
 ID3D11Device* d3d_device() { return g_dev; }
@@ -1522,7 +1257,7 @@ void run_message_loop() {
         }
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) {
-                coop_turn_rumble_shutdown();
+                log_write(LOG_MAIN, "window closed (WM_QUIT)");
                 ExitProcess(0);
             }
             if (settings_dialog_message(&msg)) continue;
@@ -1530,14 +1265,6 @@ void run_message_loop() {
             DispatchMessageW(&msg);
         }
         overlay_poll_controller();
-        // Fallback if WM_TIMER cannot be created or is delayed by message traffic.
-        static ULONGLONG gr3_next_qol_tick = 0;
-        const ULONGLONG gr3_now = GetTickCount64();
-        if (gr3_now >= gr3_next_qol_tick) {
-            gr3_next_qol_tick = gr3_now + 100;
-            gr3_qol_tick(g_hwnd);
-        }
-        coop_turn_rumble_tick();
         if (g_gpu_mode) {
             MsgWaitForMultipleObjects(0, nullptr, FALSE, 8, QS_ALLINPUT);
         } else {
@@ -1603,7 +1330,7 @@ void add_autopress(const std::string& spec) {
 }
 
 void restart_game() {
-    coop_turn_rumble_shutdown();
+    set_vibration(0, 0);
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     STARTUPINFOW si{sizeof(si)};
@@ -1617,112 +1344,14 @@ void restart_game() {
     ExitProcess(0);
 }
 
-// COOP_TURN_VIBRATION_V040: preserve the legacy game vibration destinations
-// (XInput 0 and native HID), but address notification pulses independently.
-// Called from the game and UI threads; serialize all motor output.
-static std::mutex g_turn_rumble_mu;
-static coop_turn_rumble::Mixer g_turn_mixer;
-static std::array<coop_turn_rumble::Motors,coop_turn_rumble::sources> g_turn_sent{};
-static bool g_turn_rumble_closed=false;
-static void turn_rumble_flush(unsigned force=0) {
-    for (int id=0;id<coop_turn_rumble::sources;++id) {
-        const auto v=g_turn_mixer.output(id);
-        if (!(force&(1u<<id)) && coop_turn_rumble::equal(v,g_turn_sent[id])) continue;
-        const bool changed=!coop_turn_rumble::equal(v,g_turn_sent[id]);
-        if (id==coop::hid_source) pad_rumble(v.small,v.large);
-        else {
-            XINPUT_VIBRATION m{};
-            m.wLeftMotorSpeed=static_cast<WORD>(v.large*65535.0f);
-            m.wRightMotorSpeed=static_cast<WORD>(v.small*65535.0f);
-            const DWORD err=XInputSetState(static_cast<DWORD>(id),&m);
-            if (changed && (g_turn_mixer.mask&(1u<<id)) && err!=ERROR_SUCCESS)
-                log_write(LOG_MAIN,"co-op turn vibration: XInput slot=%d error=%lu",id,(unsigned long)err);
-        }
-        g_turn_sent[id]=v;
-    }
-}
 void set_vibration(float small, float large) {
-    std::lock_guard<std::mutex> lock(g_turn_rumble_mu);
-    if (g_turn_rumble_closed) return;
-    if (!g_cfg.vibration) { g_turn_mixer.cancel(); small=large=0; }
-    g_turn_mixer.original(small,large);
-    g_turn_mixer.tick(GetTickCount64());
-    turn_rumble_flush(coop_turn_rumble::legacy_mask);
-}
-static void coop_turn_rumble_shutdown() {
-    std::lock_guard<std::mutex> lock(g_turn_rumble_mu);
-    if (g_turn_rumble_closed) return;
-    g_turn_rumble_closed=true;
-    g_turn_mixer.cancel(); g_turn_mixer.original(0,0);
-    turn_rumble_flush(coop_turn_rumble::legacy_mask);
-}
-// Wall-clock expiry, serviced by the existing UI loop even while the game is
-// paused. COOP_TURN_HANDOFF_V041: detect an offline-owner handoff even after
-// the initial notification has expired, without a new thread.
-static void coop_turn_rumble_tick() {
-    static coop_turn_rumble::TurnRoute route;
-    static std::uint64_t last_check=0;
-    const auto event=g_coop_turn_event.load(std::memory_order_acquire);
-    const bool fresh=event!=route.event;
-    const unsigned tag=unsigned(event&0xFFFFu);
-    const unsigned mode=coop_mode();
-    const bool configured=coop_enabled(mode) && coop_turn_vibration() && g_cfg.vibration;
-    const bool enabled=configured && !overlay_open() && GetForegroundWindow()==g_hwnd;
-    const auto time=GetTickCount64();
-    bool active=false;
-    {
-        std::lock_guard<std::mutex> lock(g_turn_rumble_mu);
-        if (g_turn_rumble_closed) return;
-        if (!enabled) g_turn_mixer.cancel();
-        g_turn_mixer.tick(time);
-        active=g_turn_mixer.mask!=0;
-        turn_rumble_flush();
+    XINPUT_VIBRATION v{};
+    if (g_cfg.vibration) {
+        v.wLeftMotorSpeed = (WORD)(large * 65535.0f);   // low-frequency motor
+        v.wRightMotorSpeed = (WORD)(small * 65535.0f);  // high-frequency motor
     }
-    if (!configured) { route.suppress(event); return; }
-    // Do not discard a new turn merely because a window briefly had focus.
-    if (!enabled) return;
-    if (!tag) {
-        route.suppress(event);
-        if (!active) return;
-    }
-    const int owner=coop_battle_owner(tag);
-    const bool watch=tag && owner>0 && (!route.known || owner!=route.owner || time-last_check>=50);
-    if (!(fresh && tag) && !active && !watch) return;
-    XINPUT_STATE raw[coop::source_count]{};
-    bool present[coop::source_count]{};
-    int mapping[coop::max_players]{};
-    coop_snapshot(raw,present,mapping);
-    const int players=coop_players(mode);
-    const unsigned mask=coop_turn_rumble::targets(owner,mapping,present,players);
-    const bool fallback=owner>0 && !coop_turn_rumble::owner_present(owner,mapping,present,players);
-    std::lock_guard<std::mutex> lock(g_turn_rumble_mu);
-    if (g_turn_rumble_closed) return;
-    const auto now=GetTickCount64();
-    g_turn_mixer.tick(now);
-    // Stop disconnected sources, retaining any original-game vibration.
-    for (int id=0;id<coop::source_count;++id)
-        if (!present[id]) g_turn_mixer.mask &= ~(1u<<id);
-    // Revalidate after taking the shared snapshot. Leave the event unconsumed
-    // if it changed while polling, so the next UI tick can process it.
-    if (g_coop_turn_event.load(std::memory_order_acquire)==event &&
-        coop_mode()==mode && coop_turn_vibration() && g_cfg.vibration &&
-        !overlay_open() && GetForegroundWindow()==g_hwnd && coop_battle_owner(tag)==owner) {
-        last_check=now;
-        if (tag) {
-            if (route.known && (route.owner!=owner || route.mask!=mask))
-                g_turn_mixer.mask &= mask;
-            const int reason=route.update(event,owner,mask,fallback);
-            if (reason) {
-                const int percent=coop_turn_strength(), ms=coop_turn_duration();
-                g_turn_mixer.start(mask,percent,ms,now);
-                log_write(LOG_MAIN,"co-op turn vibration: tag=%04X assigned=P%d sources=0x%X strength=%d duration=%dms reason=%s fallback=%d",
-                    tag,owner,mask,percent,ms,reason==1?"turn":"handoff",int(fallback));
-            } else if (fresh && !mask) {
-                log_write(LOG_MAIN,"co-op turn vibration: tag=%04X assigned=P%d sources=0x0 reason=no-controller fallback=%d",tag,owner,int(fallback));
-            }
-        }
-    }
-    turn_rumble_flush();
+    XInputSetState(0, &v);
+    pad_rumble(g_cfg.vibration ? small : 0, g_cfg.vibration ? large : 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1746,78 +1375,19 @@ static void skip_start() {
 extern "C" int g_cinema;  // debug_hooks.cpp: cutscene camera active
 extern "C" int game_flag(int n);  // debug_hooks.cpp
 
-static PadState read_pad_now(int port, unsigned battle_tag, int battle_owner);
+static PadState read_pad_now(int port);
 PadState read_pad(int port) {
     // XInput is slow: one real reading per 4 ms (fast forward and the skip poll far more often)
     static PadState last{};
     static double last_t = -1;
-    static unsigned last_mode = 0;
-    static bool last_overlay = false;
-    static bool last_restricted = false;
-    static unsigned last_battle_tag = 0;
-    static int last_battle_owner = 0;
-    const unsigned mode = coop_mode();
-    const bool restricted = coop_enabled(mode) && coop_restrict_input();
-    const unsigned battle_tag = coop_enabled(mode) ? coop_active_battle_tag() : 0;
-    const int battle_owner = coop_battle_owner(battle_tag);
-    const bool opened = overlay_open();
     double now = host_time_sec();
-    if (port == 0 && mode == last_mode && restricted == last_restricted && battle_tag == last_battle_tag && battle_owner == last_battle_owner && opened == last_overlay && now - last_t < 0.004 && now >= last_t) return last;
-    PadState s = read_pad_now(port, battle_tag, battle_owner);
-    if (port == 0) { last = s; last_t = now; last_mode = mode; last_overlay = opened; last_restricted = restricted; last_battle_tag = battle_tag; last_battle_owner = battle_owner; }
+    if (port == 0 && now - last_t < 0.004 && now >= last_t) return last;
+    PadState s = read_pad_now(port);
+    if (port == 0) { last = s; last_t = now; }
     return s;
 }
 
-static coop::Input to_coop_input(const XINPUT_GAMEPAD& p) {
-    return {true, p.wButtons, p.bLeftTrigger, p.bRightTrigger,
-            p.sThumbLX, p.sThumbLY, p.sThumbRX, p.sThumbRY};
-}
-
-// All consumers use the same assignment and cached input, not independent
-// decisions based on the order in which the game and overlay poll.
-void coop_snapshot(XINPUT_STATE* raw, bool* connected, int* assigned) {
-    static std::mutex mu;
-    static coop::AutoAssign selector;
-    static std::array<XINPUT_STATE, coop::source_count> states{};
-    static std::array<bool, coop::source_count> present{};
-    static coop::Assignment mapping{{-1, -1, -1, -1}};
-    static unsigned old_mode = 0;
-    static unsigned last_active_mask = 0;
-    static int last_host = -1;
-    static double last = -1.0;
-    std::lock_guard<std::mutex> lock(mu);
-    const unsigned mode = coop_mode();
-    const double now = host_time_sec();
-    if (mode != old_mode || now < last || now - last >= 0.004) {
-        old_mode = mode;
-        last = now;
-        coop::Sources sources{};
-        for (int id = 0; id < coop::source_count; ++id) {
-            states[id] = XINPUT_STATE{};
-            present[id] = id == coop::hid_source ? ps_hid_state(&states[id]) :
-                XInputGetState(static_cast<DWORD>(id), &states[id]) == ERROR_SUCCESS;
-            if (present[id]) sources[id] = to_coop_input(states[id].Gamepad);
-        }
-        const auto next = selector.update(sources, coop_players(mode));
-        const int active_host = coop::host_player(next, present.data());
-        unsigned active_mask = 0;
-        for (int p = 0; p < coop::max_players; ++p)
-            if (next[p] >= 0 && present[next[p]]) active_mask |= 1u << p;
-        if (coop_enabled(mode) && (next != mapping || active_mask != last_active_mask || active_host != last_host))
-            log_write(LOG_MAIN, "co-op: reserved P1=%d P2=%d P3=%d P4=%d; connected mask=0x%X; host=P%d (4=HID, -1=unreserved, P0=no host)",
-                      next[0], next[1], next[2], next[3], active_mask, active_host + 1);
-        mapping = next;
-        g_coop_turn_connected.store(active_mask,std::memory_order_release);
-        last_active_mask = active_mask;
-        last_host = active_host;
-    }
-    for (int id = 0; id < coop::source_count; ++id) {
-        raw[id] = states[id]; connected[id] = present[id];
-    }
-    for (int i = 0; i < coop::max_players; ++i) assigned[i] = mapping[i];
-}
-
-static PadState read_pad_now(int port, unsigned battle_tag, int battle_owner) {
+static PadState read_pad_now(int port) {
     PadState s{};
     s.lx = s.ly = s.rx = s.ry = 0x80;
     if (port != 0 || overlay_open()) return s;
@@ -1849,129 +1419,40 @@ static PadState read_pad_now(int port, unsigned battle_tag, int battle_owner) {
             }
         }
     }
-    XINPUT_STATE xs{};
-    const unsigned mode = coop_mode();
-    const bool shared = coop_enabled(mode);
-    static coop::Merger merger;
-    static unsigned previous_mode = 0;
-    if (mode != previous_mode) { merger.reset(); previous_mode = mode; }
-    bool connected;
-    XINPUT_GAMEPAD host{};
-    int host_source = -1;
-    if (shared) {
-        coop::Inputs inputs{};
-        XINPUT_STATE raw[coop::source_count]{};
-        bool present[coop::source_count]{};
-        int assigned[coop::max_players]{};
-        coop_snapshot(raw, present, assigned);
-        static coop::Assignment last_assignment{{-1, -1, -1, -1}};
-        coop::Assignment reserved{}, current{};
-        std::copy_n(assigned, coop::max_players, reserved.begin());
-        current.fill(-1);
-        for (int i = 0; i < coop::max_players; ++i)
-            if (reserved[i] >= 0 && present[reserved[i]]) current[i] = reserved[i];
-        if (current != last_assignment) { merger.reset(); last_assignment = current; }
-        const int active_host = coop::host_player(reserved, present);
-        const bool restricted = coop_restrict_input();
-        static bool was_restricted = false;
-        // COOP_EXPLORATION_V023: record actual game-input routing on changes.
-        static int logged_host = -2;
-        static int logged_restricted = -1;
-        if (restricted != was_restricted) { merger.reset(); was_restricted = restricted; }
-        if (logged_host != active_host || logged_restricted != int(restricted)) {
-            log_write(LOG_KERNEL, "co-op routing: host=P%d restricted=%d", active_host + 1, int(restricted));
-            logged_host = active_host;
-            logged_restricted = int(restricted);
-        }
-        // COOP_BATTLE_ASSIGNMENT_V032: distinguish assigned character from host.
-        unsigned connected_mask = 0;
-        for (int i=0; i<coop_players(mode); ++i)
-            if (current[i]>=0) connected_mask |= 1u<<i;
-        const int selected = battle_owner ?
-            coop_battle_assignment::target(battle_owner, connected_mask, active_host) :
-            restricted ? (active_host>=0 ? active_host : -2) : -1;
-        static int previous_selected = -3;
-        static unsigned previous_tag = 0;
-        if (selected!=previous_selected || battle_tag!=previous_tag) {
-            merger.reset(); previous_selected=selected; previous_tag=battle_tag;
-        }
-        // Keyboard counts as host input. Preserve host keyboard fallback when
-        // no controllers are connected; don't let it bypass a connected owner.
-        if (battle_owner && active_host>=0 && selected!=active_host) {
-            b=0; auto_stick=0; key_stick=false;
-            s.lx=s.ly=s.rx=s.ry=0x80;
-        }
-        static unsigned logged_tag = 0;
-        static int logged_owner = -1, logged_selected = -3, logged_battle_host = -2;
-        if (logged_tag!=battle_tag || logged_owner!=battle_owner ||
-            logged_selected!=selected || logged_battle_host!=active_host) {
-            log_write(LOG_KERNEL, "co-op battle routing: tag=%04X assigned=P%d allowed=P%d host=P%d (allowed P0=shared, P-1=no controller)",
-                battle_tag, battle_owner, selected+1, active_host+1);
-            logged_tag=battle_tag; logged_owner=battle_owner;
-            logged_selected=selected; logged_battle_host=active_host;
-        }
-        for (int i = 0; i < coop_players(mode); ++i) {
-            const int id = current[i];
-            if (id < 0) continue;
-            const auto& physical = raw[id];
-            const bool is_host = i == active_host;
-            if (is_host) { host = physical.Gamepad; host_source = id; }
-            // Keep the seat and raw input snapshot even while it cannot control the field.
-            if (coop_battle_assignment::permits(selected,i))
-                inputs[i] = coop::game_input(to_coop_input(physical.Gamepad), is_host);
-        }
-        const auto p = merger.merge(inputs);
-        connected = p.connected;
-        xs.Gamepad = {p.buttons, p.lt, p.rt, p.lx, p.ly, p.rx, p.ry};
-    } else {
-        connected = pad_state(&xs);
-        if (connected) { host = xs.Gamepad; host_source = coop::source_count; }
-    }
-    auto button_mask = [](const XINPUT_GAMEPAD& p) -> u32 {
-        return p.wButtons | (p.bLeftTrigger > 64 ? 0x10000u : 0) | (p.bRightTrigger > 64 ? 0x20000u : 0);
-    };
+    XINPUT_STATE xs;
     g_ff_pad = false;  // also when the controller goes away while the combination is held
-    {
-        u32 w = button_mask(xs.Gamepad);
-        u32 shortcuts = button_mask(host);
+    if (pad_state(&xs)) {
+        u32 w = xs.Gamepad.wButtons | (xs.Gamepad.bLeftTrigger > 64 ? 0x10000u : 0) | (xs.Gamepad.bRightTrigger > 64 ? 0x20000u : 0);
         // Back+Start together opens the settings menu: not passed to the game
-        if ((shortcuts & XINPUT_GAMEPAD_BACK) && (shortcuts & XINPUT_GAMEPAD_START)) shortcuts &= ~(u32)(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START);
-        if (!shared) w = shortcuts;
+        if ((w & XINPUT_GAMEPAD_BACK) && (w & XINPUT_GAMEPAD_START)) w &= ~(u32)(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START);
         // Back+RB saves a savestate, Back+LB loads one (F5/F9 on a controller, e.g. the Steam Deck's
         // View button with R1/L1); the combination is not passed to the game
         {
             static bool rb_was = false, lb_was = false;
-            static int previous_host_source = -1;
-            const bool host_changed = previous_host_source != host_source;
-            previous_host_source = host_source;
-            bool back = (shortcuts & XINPUT_GAMEPAD_BACK) != 0;
-            bool rb = back && (shortcuts & XINPUT_GAMEPAD_RIGHT_SHOULDER), lb = back && (shortcuts & XINPUT_GAMEPAD_LEFT_SHOULDER);
-            if (rb && !rb_was && !(shared && host_changed)) ss::request_save(g_cfg.state_slot);
-            if (lb && !lb_was && !(shared && host_changed)) ss::request_load(g_cfg.state_slot);
+            bool back = (w & XINPUT_GAMEPAD_BACK) != 0;
+            bool rb = back && (w & XINPUT_GAMEPAD_RIGHT_SHOULDER), lb = back && (w & XINPUT_GAMEPAD_LEFT_SHOULDER);
+            if (rb && !rb_was) ss::request_save(g_cfg.state_slot);
+            if (lb && !lb_was) ss::request_load(g_cfg.state_slot);
             rb_was = rb;
             lb_was = lb;
-            if (rb || lb) shortcuts &= ~(u32)(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_LEFT_SHOULDER);
-            if (!shared) w = shortcuts;
+            if (rb || lb) w &= ~(u32)(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_LEFT_SHOULDER);
         }
         // Back+RT held = fast forward, like Tab on the keyboard (Steam Deck: View + R2)
         {
-            g_ff_pad = (shortcuts & XINPUT_GAMEPAD_BACK) && (shortcuts & 0x20000u);
-            if (!shared && g_ff_pad) w &= ~(u32)(XINPUT_GAMEPAD_BACK | 0x20000u);
+            g_ff_pad = (w & XINPUT_GAMEPAD_BACK) && (w & 0x20000u);
+            if (g_ff_pad) w &= ~(u32)(XINPUT_GAMEPAD_BACK | 0x20000u);
         }
-        if (connected) {
-            for (int i = 0; i < 16; i++)
-                if (g_cfg.padmap[i] & w) b |= (u16)(1 << i);
-            auto ax = [](SHORT v) { int r = 128 + v / 256; return (u8)(r < 0 ? 0 : r > 255 ? 255 : r); };
-            auto ay = [](SHORT v) { int r = 127 - v / 256; return (u8)(r < 0 ? 0 : r > 255 ? 255 : r); };
-            if (!key_stick) {
-                s.lx = ax(xs.Gamepad.sThumbLX);
-                s.ly = ay(xs.Gamepad.sThumbLY);
-            }
-            s.rx = ax(xs.Gamepad.sThumbRX);
-            s.ry = ay(xs.Gamepad.sThumbRY);
+        for (int i = 0; i < 16; i++)
+            if (g_cfg.padmap[i] & w) b |= (u16)(1 << i);
+        auto ax = [](SHORT v) { int r = 128 + v / 256; return (u8)(r < 0 ? 0 : r > 255 ? 255 : r); };
+        auto ay = [](SHORT v) { int r = 127 - v / 256; return (u8)(r < 0 ? 0 : r > 255 ? 255 : r); };
+        if (!key_stick) {
+            s.lx = ax(xs.Gamepad.sThumbLX);
+            s.ly = ay(xs.Gamepad.sThumbLY);
         }
+        s.rx = ax(xs.Gamepad.sThumbRX);
+        s.ry = ay(xs.Gamepad.sThumbRY);
     }
-    if (shared) b = coop::cancel_opposites(coop::cancel_opposites(b, 0x0010, 0x0040), 0x0020, 0x0080);
     if (auto_stick & 15) {
         s.lx = (auto_stick & 2) ? 0xFF : (auto_stick & 8) ? 0x00 : 0x80;
         s.ly = (auto_stick & 4) ? 0xFF : (auto_stick & 1) ? 0x00 : 0x80;

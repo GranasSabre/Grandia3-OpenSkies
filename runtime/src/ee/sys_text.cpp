@@ -41,7 +41,6 @@
 
 namespace kernel { bool flight_running(); }
 
-namespace texthook { int vendor_glyph_index(int); char vendor_glyph_fallback(int); }
 namespace systext {
 
 struct Entry {
@@ -80,25 +79,6 @@ static u32 fnv32(const u8* p, size_t n) {
     return h;
 }
 
-// GR3_VENDOR_GLYPH_FIX_V02
-namespace vendor_glyph {
-static u8 remap(u8 b) {
-    if (b < 0xB8 || b > 0xD1) return b;
-    const int i = b - 0xB8;
-    const int slot = texthook::vendor_glyph_index(i);
-    return slot < 0 ? (u8)texthook::vendor_glyph_fallback(i) : (u8)(0xB8 + slot);
-}
-static void battle(std::vector<u8>& data) {
-    for (size_t i = 0; i < data.size();) {
-        if (data[i] >= 0x20) { data[i] = remap(data[i]); ++i; }
-        else {
-            if (i + 1 >= data.size()) break;
-            i += data[i] == 0x16 && data[i + 1] == 0 ? 4 : 2;
-        }
-    }
-}
-}
-
 // UTF-8 -> game bytes. field: field menu encoding; desc: \n = NUL, ends NUL NUL; wide: u16 units
 static std::vector<u8> encode(const std::string& s, bool field, bool desc, bool wide, bool term) {
     std::vector<u8> out;
@@ -128,10 +108,8 @@ static std::vector<u8> encode(const std::string& s, bool field, bool desc, bool 
         for (int j = 0; j < 26; j++)
             if (s.compare(i, 2, letters[j]) == 0) k = j;
         if (k >= 0) {
-            const int slot = texthook::vendor_glyph_index(k);
-            if (slot < 0) put((u8)texthook::vendor_glyph_fallback(k));
-            else if (field) { out.push_back((u8)(FIELD_SJIS[slot] >> 8)); out.push_back((u8)FIELD_SJIS[slot]); }
-            else put(0xB8 + slot);
+            if (field) { out.push_back((u8)(FIELD_SJIS[k] >> 8)); out.push_back((u8)FIELD_SJIS[k]); }
+            else put(0xB8 + k);
             i += 2;
             continue;
         }
@@ -173,7 +151,6 @@ static void load() {
         bool wide = e.kind == 'w' || e.kind == 'm';
         bool lines = strchr("defc", e.kind) != nullptr;  // lines separated by NUL
         e.data = encode(text, field, lines, wide, e.kind != 'm' && e.kind != 'k');
-        if (e.kind == 'k') vendor_glyph::battle(e.data);
         if (lines) {
             e.len = (u32)e.data.size() - 2;
             if (e.kind != 'c' && e.data.size() < e.c + 2) e.data.resize(e.c + 2, 0);  // never shorter than the original
@@ -293,9 +270,7 @@ static void load_radio() {
         if (en.empty() || en.size() != de.size()) continue;
         g_radio_min = g_radio_min ? std::min(g_radio_min, en.size()) : en.size();
         g_radio_max = std::max(g_radio_max, en.size());
-        auto& translated = g_radio[en];
-        translated.assign(de.begin(), de.end());
-        for (u8& b : translated) b = vendor_glyph::remap(b);
+        g_radio[en] = std::vector<u8>(de.begin(), de.end());
     }
     fclose(f);
     log_write(LOG_MAIN, "translation radio: %zu messages", g_radio.size());

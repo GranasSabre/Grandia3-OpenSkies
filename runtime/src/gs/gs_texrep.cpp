@@ -37,6 +37,7 @@ static std::unordered_map<u64, Image> g_ready;   // loaded replacements
 static std::unordered_set<u64> g_requested;      // loads queued, running or finished
 static std::unordered_set<u64> g_dumped;
 static std::unordered_set<u64> g_lang;           // keys replaced from lang\de_tex
+static std::unordered_set<u64> g_px2;            // keys of PCSX2 pack images (alpha stored GS-style: 0x80 = opaque)
 
 u64 hash(const void* data, size_t bytes, u64 seed) {
     const u8* p = (const u8*)data;
@@ -74,9 +75,117 @@ static bool parse_key(const wchar_t* name, u64& key) {
     return true;
 }
 
+u64 pcsx2_key(u64 tex0_hash, u64 clut_hash, u32 bits) {
+    u64 v[3] = {tex0_hash, clut_hash, bits};
+    return hash(v, sizeof v, 0x5043535832ull);
+}
+
+// PCSX2 replacement names: <tex0>-<bits>, <tex0>-<clut>-<bits> (hex, the hashes without leading zeros);
+// region (-r<w>x<h>-) and mip level files (-mip<n>) are not used (the renderer makes its own mips)
+static bool parse_pcsx2(const wchar_t* name, u64& key) {
+    std::wstring s(name);
+    size_t dot = s.rfind(L'.');
+    if (dot == std::wstring::npos) return false;
+    s.resize(dot);
+    std::vector<std::wstring> part;
+    size_t a = 0;
+    for (;;) {
+        size_t d = s.find(L'-', a);
+        part.push_back(s.substr(a, d == std::wstring::npos ? std::wstring::npos : d - a));
+        if (d == std::wstring::npos) break;
+        a = d + 1;
+    }
+    if (part.size() != 2 && part.size() != 3) return false;
+    u64 v[3] = {0, 0, 0};
+    for (size_t i = 0; i < part.size(); i++) {
+        const std::wstring& p = part[i];
+        if (p.empty() || p.size() > 16) return false;
+        for (wchar_t c : p) {
+            int d = (c >= L'0' && c <= L'9') ? c - L'0' : (c >= L'a' && c <= L'f') ? c - L'a' + 10 : (c >= L'A' && c <= L'F') ? c - L'A' + 10 : -1;
+            if (d < 0) return false;
+            v[i] = v[i] << 4 | (u64)d;
+        }
+    }
+    if (part.back().size() != 8) return false;  // bits: %08x
+    u64 tex0 = v[0], clut = part.size() == 3 ? v[1] : 0;
+    u32 bits = (u32)(part.size() == 3 ? v[2] : v[1]);
+    bits &= ~(1u << 14);  // was TCC in older PCSX2 versions (packs still carry it), ignored like PCSX2 does
+    key = pcsx2_key(tex0, clut, bits);
+    return true;
+}
+
 static bool is_png(const wchar_t* name) {
     size_t n = wcslen(name);
     return n > 4 && _wcsicmp(name + n - 4, L".png") == 0;
+}
+static bool is_dds(const wchar_t* name) {
+    size_t n = wcslen(name);
+    return n > 4 && _wcsicmp(name + n - 4, L".dds") == 0;
+}
+
+// DDS (PCSX2 packs): BC1/BC2/BC3/BC7 stay compressed (the GPU decodes them), 32-bit RGB(A) is
+// converted; only the top level is used. Alpha as in PCSX2: GS scale, no alpha = 0x80.
+static bool load_dds(const std::wstring& path, Image& img) {
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) return false;
+    std::vector<u8> d;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (n > 148) {
+        d.resize((size_t)n);
+        if (fread(d.data(), 1, d.size(), f) != d.size()) d.clear();
+    }
+    fclose(f);
+    if (d.size() < 128 || memcmp(d.data(), "DDS ", 4) != 0) return false;
+    auto u32at = [&](size_t o) { u32 v; memcpy(&v, d.data() + o, 4); return v; };
+    u32 h = u32at(12), w = u32at(16), pf_flags = u32at(80), fourcc = u32at(84), rgb_bits = u32at(88);
+    u32 rm = u32at(92), gm = u32at(96), bm = u32at(100), am = u32at(104);
+    if (w == 0 || h == 0 || w > 8192 || h > 8192) return false;
+    size_t off = 128;
+    u32 fmt = 0, bb = 16;
+    if (pf_flags & 4) {  // DDPF_FOURCC
+        if (fourcc == MAKEFOURCC('D', 'X', '1', '0')) {
+            if (d.size() < 148) return false;
+            u32 dx = u32at(128);
+            off = 148;
+            switch (dx) {
+            case 71: case 72: fmt = 71; bb = 8; break;   // BC1
+            case 74: case 75: fmt = 74; break;           // BC2
+            case 77: case 78: fmt = 77; break;           // BC3
+            case 98: case 99: fmt = 98; break;           // BC7
+            case 28: case 29: fmt = 0; rgb_bits = 32; rm = 0xFF; gm = 0xFF00; bm = 0xFF0000; am = 0xFF000000u; pf_flags = 0x41; break;
+            case 87: case 91: fmt = 0; rgb_bits = 32; rm = 0xFF0000; gm = 0xFF00; bm = 0xFF; am = 0xFF000000u; pf_flags = 0x41; break;
+            default: return false;
+            }
+        } else if (fourcc == MAKEFOURCC('D', 'X', 'T', '1')) { fmt = 71; bb = 8; }
+        else if (fourcc == MAKEFOURCC('D', 'X', 'T', '3')) fmt = 74;
+        else if (fourcc == MAKEFOURCC('D', 'X', 'T', '5')) fmt = 77;
+        else return false;
+    }
+    img.w = (int)w;
+    img.h = (int)h;
+    if (fmt) {
+        size_t bytes = (size_t)((w + 3) / 4) * ((h + 3) / 4) * bb;
+        if (d.size() < off + bytes) return false;
+        img.dxgi = fmt;
+        img.blocks.assign(d.begin() + off, d.begin() + off + bytes);
+        return true;
+    }
+    if (!(pf_flags & 0x40) || rgb_bits != 32) return false;  // DDPF_RGB, 32 bit only
+    if (d.size() < off + (size_t)w * h * 4) return false;
+    auto shift = [](u32 m) { int s = 0; if (!m) return 0; while (!(m & 1)) { m >>= 1; s++; } return s; };
+    int rs = shift(rm), gs_ = shift(gm), bs = shift(bm), as = shift(am);
+    bool alpha = (pf_flags & 1) && am;
+    img.px.resize((size_t)w * h);
+    const u8* p = d.data() + off;
+    for (size_t i = 0; i < img.px.size(); i++) {
+        u32 v;
+        memcpy(&v, p + i * 4, 4);
+        u32 r = (v & rm) >> rs, g = (v & gm) >> gs_, b = (v & bm) >> bs, a = alpha ? (v & am) >> as : 0x80;
+        img.px[i] = (r & 255) | (g & 255) << 8 | (b & 255) << 16 | (a & 255) << 24;
+    }
+    return true;
 }
 
 static void scan(const std::wstring& dir, int depth, bool replacements) {
@@ -87,11 +196,17 @@ static void scan(const std::wstring& dir, int depth, bool replacements) {
         if (fd.cFileName[0] == L'.') continue;
         std::wstring path = dir + L"\\" + fd.cFileName;
         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            if (depth < 4) scan(path, depth + 1, replacements);
+            if (depth < 8) scan(path, depth + 1, replacements);
             continue;
         }
         u64 key;
-        if (!is_png(fd.cFileName) || !parse_key(fd.cFileName, key)) continue;
+        bool dds = is_dds(fd.cFileName);
+        if (!is_png(fd.cFileName) && !dds) continue;
+        if (replacements && parse_pcsx2(fd.cFileName, key)) {
+            if (g_files.emplace(key, path).second) g_px2.insert(key);
+            continue;
+        }
+        if (dds || !parse_key(fd.cFileName, key)) continue;
         if (replacements) g_files.emplace(key, path);
         else g_dumped.insert(key);
     } while (FindNextFileW(h, &fd));
@@ -105,7 +220,7 @@ static inline u32 a_from_png(u32 a) { return (a * 128 + 127) / 255; }
 static thread_local IWICImagingFactory* g_wic = nullptr;  // per worker thread
 static std::mutex g_index_mu;
 
-static bool load_png(const std::wstring& path, Image& img) {
+static bool load_png(const std::wstring& path, Image& img, bool gs_alpha) {
     IWICBitmapDecoder* dec = nullptr;
     IWICBitmapFrameDecode* frame = nullptr;
     IWICFormatConverter* conv = nullptr;
@@ -120,7 +235,24 @@ static bool load_png(const std::wstring& path, Image& img) {
             img.h = (int)h;
             img.px.resize((size_t)w * h);
             if (SUCCEEDED(conv->CopyPixels(nullptr, w * 4, w * h * 4, (BYTE*)img.px.data()))) {
-                for (u32& p : img.px) p = (p & 0xFFFFFF) | a_from_png(p >> 24) << 24;
+                if (!gs_alpha) {
+                    for (u32& p : img.px) p = (p & 0xFFFFFF) | a_from_png(p >> 24) << 24;
+                } else {
+                    // PCSX2 packs keep the GS alpha (0x80 = opaque) in the PNG; images without alpha are opaque
+                    bool has_alpha = true;
+                    WICPixelFormatGUID pf;
+                    IWICComponentInfo* ci = nullptr;
+                    IWICPixelFormatInfo2* pi = nullptr;
+                    if (SUCCEEDED(frame->GetPixelFormat(&pf)) && SUCCEEDED(g_wic->CreateComponentInfo(pf, &ci)) &&
+                        SUCCEEDED(ci->QueryInterface(IID_PPV_ARGS(&pi)))) {
+                        BOOL t = TRUE;
+                        if (SUCCEEDED(pi->SupportsTransparency(&t))) has_alpha = t != FALSE;
+                    }
+                    if (pi) pi->Release();
+                    if (ci) ci->Release();
+                    if (!has_alpha)
+                        for (u32& p : img.px) p = (p & 0xFFFFFF) | 0x80000000u;
+                }
                 ok = true;
             }
         }
@@ -177,7 +309,9 @@ static void worker() {
         if (j.load) {
             Image img;
             auto it = g_files.find(j.key);
-            if (it == g_files.end() || !load_png(it->second, img)) {
+            bool ok = false;
+            if (it != g_files.end()) ok = is_dds(it->second.c_str()) ? load_dds(it->second, img) : load_png(it->second, img, g_px2.count(j.key) != 0);
+            if (!ok) {
                 log_write(LOG_GS, "texrep: cannot read replacement %016llx", (unsigned long long)j.key);
                 img.w = img.h = 0;
             }
@@ -229,11 +363,13 @@ void init(bool dump) {
         n = n < 2 ? 2 : (n > 8 ? 8 : n);
         for (int i = 0; i < n; i++) std::thread(worker).detach();
     }
-    log_write(LOG_MAIN, "HD textures: %zu replacement images (%zu translated)%s", g_files.size(), g_lang.size(),
-              dump ? ", dumping new textures to texdump" : "");
+    log_write(LOG_MAIN, "HD textures: %zu replacement images (%zu translated, %zu PCSX2 names)%s", g_files.size(), g_lang.size(),
+              g_px2.size(), dump ? ", dumping new textures to texdump" : "");
 }
 
 bool have_pack() { return !g_files.empty(); }
+bool has(u64 key) { return g_files.count(key) != 0; }
+bool have_pcsx2() { return !g_px2.empty(); }
 bool translated(u64 key) { return g_lang.count(key) != 0; }
 bool dumping() { return g_dump; }
 
@@ -242,7 +378,7 @@ State lookup(u64 key, const Image** img) {
     std::lock_guard<std::mutex> lk(g_mu);
     auto it = g_ready.find(key);
     if (it != g_ready.end()) {
-        if (it->second.px.empty()) return NONE;  // unreadable file
+        if (it->second.w == 0) return NONE;  // unreadable file
         *img = &it->second;
         return READY;
     }

@@ -328,18 +328,13 @@ void worker() {
 
 bool pad_state(XINPUT_STATE* xs) {
     if (XInputGetState(0, xs) == ERROR_SUCCESS) return true;
-    return ps_hid_state(xs); // retain original solo precedence
-}
-
-bool ps_hid_state(XINPUT_STATE* xs) {
-    // Native PlayStation HID is also available when XInput is connected.
+    // no XInput controller: a PlayStation controller over HID (searched in the background)
     if (!g_started.exchange(true)) {
         g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         std::thread(worker).detach();
     }
     if (!g_connected) return false;
     std::lock_guard<std::mutex> lk(g_mu);
-    if (!g_connected) return false;
     *xs = XINPUT_STATE{};
     xs->Gamepad = g_state;
     return true;

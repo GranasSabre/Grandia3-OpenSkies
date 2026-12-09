@@ -7,7 +7,6 @@
 54	5.88	7.26	Hmm ?
 54	9.98	11.40	Hmpf !
 54	20.70	23.29	Aaargh ! Il est encore là-bas !
-55	13.60	17.05	Hé, hé, hé ! Mais qu'est-ce que tu fabriques, bon sang ?
 55	18.10	20.42	Quoi ? Pousse-toi !
 5a	11.16	14.88	Messire Kornell ! La Communicatrice est introuvable !
 5a	15.09	19.09	Une fille seule dans la forêt n'ira pas bien loin. Pas à pied.
@@ -39,7 +38,7 @@
 5c	50.90	52.94	Argh... ! Aaargh... !!
 5c	55.34	58.16	Vous vous croyez malins, hein ?!
 5c	59.10	61.70	Je ne vous ai jamais vus, vous deux.
-5c	61.72	65.25	On aura cette Communicatrice, quoi qu'il en coûte !
+5c	64.14	66.59	On aura cette Communicatrice, quoi qu'il en coûte !
 5c	66.64	68.32	Sois prudent, Yuki !
 5c	68.37	69.79	D'accord !
 62	4.78	6.47	Les voici, Miranda.
@@ -186,9 +185,6 @@
 6f	45.62	47.65	...je vais prendre en main...
 6f	47.70	50.47	...ma propre vie !
 6f	51.71	53.05	Ah !
-6f	53.90	57.20	C'est peut-être ça, le véritable but de ma vie, depuis le début.
-6f	58.38	60.60	Et si c'est vraiment le cas, alors...
-6f	60.64	63.50	Je ne peux pas fuir mon destin.
 6f	65.81	68.18	Il va gagner. J'en suis sûre.
 6f	69.35	70.95	Alfina...
 6f	71.65	74.96	J'ai confiance en lui. Je crois en sa force.
@@ -223,7 +219,7 @@
 70	114.45	116.59	Waouh... Unique.
 70	117.92	121.73	Et tant que je ne serai pas allé partout... elle restera incomplète.
 70	122.48	125.48	Mon plus grand rêve, c'est de terminer cette carte !
-70	130.32	137.60	Mais il y a un petit problème. Sans navire pour parcourir le monde, ce sera impossible.
+70	130.32	135.29	Mais il y a un petit problème.
 70	138.38	143.25	Alors... si ma carte ne doit jamais être terminée, autant renoncer... à mon rêve.
 70	145.48	148.27	Ouais, ouais, ouais. Tu me fends le cœur.
 70	148.32	152.32	Ça n'excuse pas de nous avoir piégés. On ne serait pas dans cette situation sans toi.
@@ -254,7 +250,7 @@
 71	17.08	19.85	Je vous en donne à tous ma parole de marin !
 71	20.14	24.14	Ici et maintenant, je mise à cette table mon précieux célibat !
 71	24.31	26.05	Hein... ?!
-71	27.32	34.20	L'enjeu est de taille : si je perds, je promets d'épouser Bianca.
+71	29.82	31.70	Si je perds...
 71	34.84	38.03	Nooon... !
 71	38.08	39.89	Quoi... ?! L'épouser ?!
 71	39.94	40.44	Qu- ?
@@ -328,14 +324,12 @@
 7a	79.98	82.09	Je suis là.
 7a	87.22	91.41	Ta main... est si chaude...
 7a	92.45	94.33	Allons-y. Rentrons.
-7b	10.30	11.92	Écoute, il y a quelqu'un là-bas.
-7b	11.94	12.85	D'accord.
 7b	42.74	44.48	Qui est là ?
 7b	44.74	48.17	Euh, qu'est-ce que-- qu'est-ce que tu fais ici ?
 7b	51.47	54.11	Les liens. Je dois les trancher.
 7b	57.34	59.76	Les liens entre nos mondes.
 7b	59.81	63.26	Ce monde doit être effacé de la mémoire du vôtre.
-7b	65.54	68.69	Le Royaume de Vers doit être oublié.
+7b	65.54	68.69	Ce monde doit être effacé de la mémoire du vôtre.
 7b	68.74	70.70	Le Royaume de Vers ?!
 7b	74.61	76.35	Rentrez chez vous, maintenant.
 7b	76.64	78.15	Oubliez.
@@ -362,7 +356,6 @@
 7c	79.56	81.83	Je suis contente que tu sois sain et sauf.
 7c	83.90	85.77	Euh-- merci.
 7d	1.96	4.28	Un monde mort, sans vie...
-7d	5.04	7.60	Cet endroit était vraiment étrange, n'est-ce pas ?
 7d	9.19	11.16	Il était magnifique.
 7d	12.03	14.44	Et pourtant, si vide.
 7d	17.79	20.16	Yuki, je veux te remercier.
@@ -375,13 +368,6 @@
 7d	48.19	51.19	Comme si aucun sang ne coulait en elles.
 7d	53.36	56.23	Et... ses yeux étaient si tristes.
 7d	56.49	59.53	Je sais que je ne l'oublierai jamais. Je crois--
-7d	60.00	67.46	J'aimerais pouvoir faire quelque chose pour la réchauffer, mais...
-7d	67.48	68.60	Mais quoi ?
-7d	68.70	70.50	Pourquoi est-elle restée là-bas ?
-7d	71.14	74.00	Pourquoi n'est-elle pas venue avec nous quand elle en avait l'occasion ?
-7d	74.18	77.44	J'aimerais tellement l'aider, mais je ne sais pas comment.
-7d	77.46	79.10	Que puis-je faire ?
-7d	79.74	80.90	Alfina...
 7d	92.46	94.11	Allons voler.
 7d	94.39	95.09	Quoi ?
 7d	95.14	99.41	Tu n'as plus à t'inquiéter. On trouvera la réponse.
@@ -461,7 +447,6 @@
 83	1.04	3.34	Un Fruit de Lem, hein ? Ha !
 83	4.51	7.82	Alors ce petit dompteur de dragon t'a donné un coup de main, hein ?
 83	8.01	9.52	Euhhh...
-83	9.54	15.20	Autrefois, si quelqu'un m'apportait un Fruit de Lem, je lui fabriquais un avion Schmidt sur mesure.
 83	15.24	17.61	Quoi ?! Alors... ça veut dire que-- ?
 83	17.87	24.74	Mais... ça fait des années qu'on ne m'a pas apporté un vrai Fruit de Lem. Et certainement pas un blanc-bec comme toi.
 83	25.61	28.45	Hein... ?! Vous voulez dire qu'il existe des faux Fruits de Lem ?!
@@ -474,34 +459,26 @@
 84	5.42	6.47	Donne.
 84	7.64	9.54	Hein ? Oh ! Tenez !
 84	9.59	11.02	Hmpf.
-84	22.75	26.75	Dis donc, gamin, à propos des plans que tu as dessinés...
 84	27.02	29.21	Ils sont plutôt intéressants.
 84	29.26	30.91	V-- vraiment ?!
 84	30.96	33.06	Oui. Mais c'est tout.
-84	33.80	36.15	Si tu construis ton avion comme ça, il va s'écraser.
-84	36.18	37.86	La structure n'est pas assez solide.
 84	37.89	39.86	Encore...
 84	40.86	42.37	Écoute.
 84	44.52	47.96	Dix-neuf crashs, hein ? Pourquoi tu n'as pas encore abandonné ?
 84	50.56	52.57	Il n'y a pas de raison.
 84	53.06	55.92	C'est juste que j'adore voler.
-84	56.20	58.65	Parce que j'ai besoin d'être libre.
 84	62.18	64.31	Ahhh... Le voilà.
 84	65.19	68.82	Oh, waouh, c'est-- c'est l'emblème des avions Schmidt ?!
 84	77.59	80.84	C'est la seule carcasse que j'ai qui soit presque prête à voler.
 84	80.89	84.88	Je vais te la retaper, gamin. Tu pourras venir la chercher demain.
 84	88.12	89.77	Génial !
-84	93.89	95.40	Merci, Schmidt !
-84	95.42	98.04	J'en prendrai grand soin, je te le promets !
+84	93.89	96.92	Merci, Schmidt !
 84	98.09	100.28	Félicitations, Yuki !
 84	100.46	102.69	On a un avion, Alfina !
-85	17.35	19.90	Tu fais tes adieux à la mer, Yuki ?
 85	20.60	21.98	Hein ?
+85	22.46	22.98	Alors... Miranda est au courant aussi, j'imagine ?
 85	23.03	27.26	Ne fais pas l'innocent. Tu pars pour Arcriff. Avec Alfina, pas vrai ?
-85	29.16	32.50	Alors... Miranda est au courant aussi, j'imagine ?
 85	32.63	34.01	Ouais.
-85	36.46	37.95	Écoute, je suis désolé.
-85	38.16	41.80	Je comptais vous le dire à tous les deux plus tôt, mais je n'en ai pas eu l'occasion.
 85	42.20	45.02	Hé. Ne t'en fais pas. Allez. Ne t'en fais pas...
 85	45.26	48.08	Il n'y a qu'une chose que je veux savoir.
 85	51.13	54.35	Maintenant que tu as enfin réussi à avoir tes ailes...
@@ -517,9 +494,8 @@
 85	95.93	99.11	Tout va bien. Non, je ne vais pas essayer de t'arrêter.
 85	99.60	101.02	Qu- ?
 85	102.00	105.49	Hier soir... Alonso et moi avons longuement parlé. Alonso.
-85	106.16	109.07	Nous avons décidé de ne pas aller à Arcriff.
+85	106.16	109.07	Alors, tu retournes au village d'Anfog ?
 85	109.93	112.79	Alors, tu retournes au village d'Anfog ?
-85	113.82	114.95	Mm-mm.
 85	115.30	117.67	J'y ai pensé, mais...
 85	119.66	122.89	Pour une fois, je crois que je devrais penser à mon propre bonheur.
 85	124.78	129.05	C'est toi qui me l'as fait comprendre. Merci.
@@ -533,8 +509,6 @@
 86	49.68	52.06	Il a la tête sur les épaules. Il s'en sortira.
 86	52.11	54.54	Hein ? Oh...
 86	55.44	59.31	Quand il s'agit de voler, madame... je ne mens jamais, je vous l'assure.
-8a	12.00	16.70	Hmm ? Qui est là ? À cette heure-ci...
-8a	17.42	20.60	Al-Alfina !
 8a	21.86	23.15	Je n'arrivais pas à dormir.
 8a	23.20	25.17	Mais !
 8a	26.10	28.07	Entre donc !
@@ -542,20 +516,14 @@
 8a	35.60	36.98	Hein ?
 8a	37.17	41.60	Tu vois... c'est ici que je dormais quand j'étais petite.
 8a	43.80	47.44	C'est vrai ? Alors c'était ta chambre ? Waouh.
-8a	50.00	56.00	Hmm... Quand j'étais petite, cette chambre me paraissait immense.
-8a	56.02	59.45	J'avais l'impression d'être seule au monde.
-8a	60.00	62.00	Tu étais toute seule ?
-8a	62.02	63.15	Mm-mm.
-8a	63.84	65.00	Hmm ?
 8a	70.54	72.23	Le voilà !
 8a	72.50	73.85	Viens voir !
 8a	73.90	75.28	Hein ?
-8a	78.27	83.80	Tu vois ? C'est moi. Enfin, c'est censé être moi.
+8a	78.27	79.65	Tu vois ?
 8a	85.54	87.89	C'est toi qui l'as dessiné ?
 8a	87.94	89.62	Mm-hm... Hé hé.
 8a	89.67	92.67	Et la personne à côté de toi... c'est...
 8a	93.40	96.24	Oui. Mon frère, Emelious.
-8a	104.00	106.50	C'était il y a douze ans.
 8a	106.97	109.65	J'ai regardé la cérémonie d'ici.
 8b	1.82	3.73	Par ici, monsieur.
 8b	18.98	20.59	Alfina...
@@ -674,8 +642,6 @@
 96	21.42	29.09	Notre Communicatrice a disparu il y a bien des années. Depuis, Drak n'a plus dit un mot à aucun d'entre nous.
 96	30.76	40.46	Nous ne pouvons plus que le protéger. C'est notre devoir, et nous respecterons nos serments ! Alors allez-vous-en, tous !
 96	42.49	46.25	Mais Alfina... est une Communicatrice ! Et on a besoin de votre aide !!
-96	48.00	52.60	Je vous en prie ! Il faut que vous me laissiez voir Drak !
-96	53.00	57.05	Je sais qu'il me parlera !
 96	57.09	65.09	Ulf n'est qu'un traître ! Il a tourné le dos à son peuple ! Alors pourquoi croirions-nous ses amis ?
 96	67.06	74.62	Qu'est-ce que vous avez, tous ? Vous êtes d'un têtu !! Très bien ! J'enfonce la porte, alors !
 96	77.76	79.86	Ne leur faites aucun mal.
@@ -686,13 +652,12 @@
 97	3.80	6.13	C-C'est Drak... ?
 97	18.12	22.53	Ô grand Drak ! C'est un honneur de vous rencontrer.
 97	25.45	30.45	J'ai appris qu'Emelious avait détruit Arcriff.
-97	31.45	39.95	Je n'aurais jamais cru que quelqu'un serait capable de maîtriser l'immense pouvoir de Xorn.
+97	31.45	39.95	Je n'aurais jamais cru que quelqu'un en serait capable...
 97	40.22	42.41	La puissance de Xorn... ?!
 97	42.88	46.42	Dites-moi... que va faire mon frère de cette puissance ?!
 97	48.62	62.45	Toutes tes questions trouveront réponse... avec le temps. Alfina... En tant que Communicatrice, tu grandiras... et apprendras à comprendre le temps.
 97	65.78	76.45	Mais tu es encore si jeune... Pour l'instant..., crois simplement au flux et au reflux du temps.
 97	79.15	81.25	Le flux... du temps ?
-97	86.90	88.10	J'y crois !
 97	110.45	123.45	Cet orbe contient toute ma puissance. Tant que tu le garderas avec toi... il devrait te protéger de la puissance de Xorn.
 97	125.92	126.42	Ah...
 97	125.92	126.42	Ah...
@@ -920,7 +885,7 @@ b1	52.04	57.15	Mes enfants. Vous ne devez pas détourner les yeux de la vérité
 b1	58.08	59.68	Seiba... !
 b1	63.66	66.53	Sois maudit, Emelious !
 b1	68.38	74.58	Enfin, nous nous rencontrons. Le dernier... des Gardiens !!
-b1	79.41	83.25	Alfina, tu es une Communicatrice, mais tu es aussi humaine.
+b1	79.41	83.25	Alfina. Tu es une Communicatrice, et moi, un humain.
 b2	0.80	1.30	Xorn et moi... ne ferons plus qu'un !
 b2	1.32	5.35	Xorn et moi... ne ferons plus qu'un !
 b2	9.23	10.75	Bientôt...
@@ -992,30 +957,17 @@ c0	13.25	20.03	On peut voler !
 c0	20.08	22.25	Yuki... tu as réussi !
 c3	12.33	15.42	La Communicatrice transmet les paroles du Gardien.
 c3	15.86	19.86	Nous transmettons au monde les conseils et la sagesse des Gardiens.
-c3	21.94	24.58	J'avais une confiance absolue en mon frère.
 c3	24.60	26.07	Maintenant...
-c3	26.09	29.45	Je crois qu'il était destiné à devenir Communicateur.
 c3	31.60	33.61	Mais c'était autrefois.
 c3	36.26	38.77	Je suppose que c'est mon destin.
 c3	41.56	43.84	Ce n'est pas vrai, Alfina.
-c3	44.63	45.15	Hein ?
-c3	45.17	48.65	Tu as choisi la voie que tu veux suivre dans la vie.
-c3	50.00	51.60	Yuki...
-c3	51.62	55.55	Nous avons tous les deux choisi de venir ici. C'était notre décision.
-c3	60.00	65.80	Tes mains sont si chaudes, ça fait du bien.
-c3	70.00	72.70	J'espère qu'il fera beau demain.
+c3	44.63	45.96	Hein ?
 c3	73.90	75.28	Oui.
 c5	12.18	14.16	Ulf ! Qu'est-ce que TU fais ici ?
 c5	14.21	15.90	Hé, Yuki !!
 c5	17.01	21.08	Quelle surprise ! Viens là, toi !
 c6	7.33	8.89	Alfina ?!
 c6	12.24	15.84	Pourquoi ?! Pourquoi ne veut-il pas être lié à moi ?!
-c6	15.86	18.95	Pourquoi voudrait-il se faire du mal comme ça ?
-c6	19.10	21.10	Pourquoi a-t-il ri de cette façon ?
-c6	21.14	22.80	Ressaisis-toi, Alfina !
-c6	25.76	28.25	Les Gardiens sont tous morts, maintenant.
-c6	31.00	35.80	Je suis la seule à pouvoir sauver mon frère.
-c6	38.94	40.90	Je dois...
 c6	41.36	42.08	Je dois y aller... !
 c6	42.13	43.92	Attends, Alfina !
 c6	46.67	54.47	Je n'imagine pas ce qu'Emelious... traverse. Mais... je peux t'aider ! Laisse-moi faire !!
@@ -1025,12 +977,9 @@ c6	85.04	90.24	Yuki ! Il y a un Gardien... encore en vie quelque part !!
 c6	91.23	92.61	Oui !
 c7	5.98	13.61	Ohhh... Rotts est parti. Il est déjà parti... Zut.
 c8	7.70	11.53	Bon sang, j'aimerais bien avoir des ailes, moi aussi...
-c8	14.36	15.85	Eh bien, j'en ai eu, autrefois.
-c8	15.88	18.00	Un ami et moi avons construit notre propre avion.
 c8	18.09	22.09	J'ai essayé de voler jusqu'au continent avec, mais ça n'a pas marché.
 c8	23.16	24.94	Le continent...
 c8	25.06	31.89	Je lui ai fait une promesse. Je lui ai dit que notre rêve allait se réaliser. Que je deviendrais le meilleur pilote du monde.
-c8	34.52	38.20	Dis-moi, que signifie être le meilleur du monde ?
 c8	38.23	39.61	Hein ?
 c8	39.89	43.89	Comment sais-tu que tu as réussi ? Qui décide que tu es le meilleur ?
 c8	45.59	47.29	B-- bah...
@@ -1056,10 +1005,6 @@ cf	12.23	15.64	Qu'en dis-tu ? Ils ne font pas un joli couple ?
 cf	15.70	17.30	Hmmmmm...
 cf	18.10	20.98	Allez, Alfina. On ferait mieux d'y aller.
 cf	21.80	23.45	Oh. D'accord.
-d2	3.65	5.90	Ça va ici.
-d2	11.40	12.85	Excusez-moi.
-d2	13.64	16.40	Est-ce que je peux faire quelque chose pour vous aider ?
-d2	16.74	19.65	Oh, vous vous sentez mieux ?
 d2	20.86	23.63	Oui. J'aimerais aider.
 d2	24.88	29.51	Parfait. Alors on va te mettre au travail. Voyons voir...
 d4	15.84	17.45	Là... !

@@ -1,7 +1,6 @@
 #pragma once
 #include "../common.h"
 #include <atomic>
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -28,7 +27,6 @@ struct Config {
     int renderer = 1;        // 1 = GPU (Direct3D 11.3), 0 = software
     bool widescreen_hack = false;
     bool remove_letterbox = false;
-    int blur_intensity = 100;      // 0 = validated no-blur patch, 100 = original
     bool vibration = true;          // controller rumble
     bool camera_invert_x = false;   // right stick left/right reversed (field camera turns the other way)
     bool touch_autohide = true;     // Android: the touch controls fade out after a few seconds without a touch
@@ -37,7 +35,6 @@ struct Config {
     int disc = 1;                   // which disc is "inserted" (1 or 2); switching restarts the game
     bool lod_scale = true;          // GPU renderer: texture detail level follows the internal resolution
     bool hud_fix = true;            // widescreen: 2D elements keep their 4:3 proportions (GPU renderer)  // no black bars in cutscenes and battles (PCSX2 patch, marked "may cause error")
-    bool hd_movies = true;           // external MP4 movies (PC)
     bool hd_textures = true;        // GPU renderer: replacement images from the "textures" folder
     bool sharp_text = true;         // GPU renderer: glyphs get sharp contours at high resolution
     bool texture_dump = false;      // GPU renderer: write every new texture to "texdump"
@@ -147,48 +144,13 @@ void set_vibration(float small, float large);  // DualShock motors -> XInput con
 // controller state in the XInput layout: XInput controller 1, or else a DualShock 4 / DualSense over
 // HID (pspad.cpp); its PS button sets PAD_GUIDE
 bool pad_state(::_XINPUT_STATE* xs);
-// Native HID independently of XInput; used by co-op only.
-bool ps_hid_state(::_XINPUT_STATE* xs);
-// One consistent snapshot shared by game input and F1. Sources: XInput 0..3, HID 4.
-void coop_snapshot(::_XINPUT_STATE* raw, bool* connected, int* assigned);
 void pad_rumble(float small, float large);
-// PC-only local co-op prototype. Settings are published atomically to the input threads.
-unsigned coop_mode(); // bit 0: enabled; bits 1+: number of player slots
-void set_coop_mode(bool enabled, int players);
-int coop_players(unsigned mode);
-bool coop_enabled(unsigned mode);
-// COOP_EXPLORATION_V022
-bool coop_host_only();
-void set_coop_host_only(bool value);
-// COOP_BATTLE_ASSIGNMENT_V032
-void coop_publish_battle(unsigned tag, std::uint64_t party);
-unsigned coop_active_battle_tag();
-std::uint64_t coop_battle_party();
-int coop_battle_owner(unsigned tag); // 0 shared, 1..4 reserved player
-void set_coop_battle_owner(unsigned tag, int owner);
-// COOP_TURN_VIBRATION_V040
-// COOP_TURN_INDICATOR_V042
-// COOP_PLAYER_NAMES_V044
-std::wstring coop_player_name(int seat);
-void set_coop_player_name(int seat,const std::wstring& name);
-unsigned coop_player_name_revision();
-std::wstring coop_player_label(int seat);
-bool overlay_handle_char(wchar_t ch);
-bool coop_turn_indicator_enabled();
-void set_coop_turn_indicator(bool value);
-bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
-                      std::vector<u32>& out, int& w, int& h, u64& version);
-bool coop_turn_vibration();
-int coop_turn_strength();
-int coop_turn_duration();
-void set_coop_turn_vibration(bool value);
-void set_coop_turn_strength(int value);
-void set_coop_turn_duration(int value);
-
-
 const u32 PAD_GUIDE = 0x0400;
 void default_input(Config& c);
 void open_settings(HWND__* parent);
+void request_thumbnail(const std::string& path);  // the next presented game picture, small, as a BMP (savestate preview)
+std::wstring import_ps2_save_dialog(HWND__* owner);  // save_import.cpp: file dialog + import, message for the player
+bool import_ps2_save(const std::wstring& path, std::wstring& msg, HWND__* owner);
 
 // in-game settings menu (overlay.cpp)
 bool overlay_open();

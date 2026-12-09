@@ -10,6 +10,8 @@ namespace texrep {
 struct Image {
     int w = 0, h = 0;
     std::vector<u32> px;
+    u32 dxgi = 0;           // != 0: block-compressed (DDS from a PCSX2 pack): top level in blocks, px empty
+    std::vector<u8> blocks;
 };
 
 // folders "textures" (replacements: <16 hex digit key>[anything].png, subfolders allowed) and "texdump"
@@ -29,5 +31,11 @@ bool dumped(u64 key);     // already dumped (this session or an earlier one) or 
 void dump(u64 key, int w, int h, std::vector<u32>&& px, const std::string& info, std::vector<u8>&& raw);
 
 u64 hash(const void* data, size_t bytes, u64 seed);
+
+// PCSX2 texture packs (textures\<serial>\replacements\<TEX0 hash>[-<CLUT hash>]-<bits>.png anywhere under
+// textures\): their names become keys of the same table
+bool has(u64 key);
+bool have_pcsx2();
+u64 pcsx2_key(u64 tex0_hash, u64 clut_hash, u32 bits);
 }  // namespace texrep
 }  // namespace gs

@@ -138,35 +138,6 @@ EE_INLINE void ee_wr32(uint32_t a, uint32_t v) {
     if (EE_LIKELY(p)) { memcpy(p + (a & 0xFFFFFF), &v, 4); return; }
     ee_io_wr32(a, v);
 }
-/* GR3_DIALOGUE60_FIX_V01: dialogue timer correction. */
-#ifdef _WIN32
-int gr3_dialogue_timer_fix_active(void);
-#else
-EE_INLINE int gr3_dialogue_timer_fix_active(void) { return 0; }
-#endif
-
-/* GR3_DIALOGUE_WAIT_FIX_V04_BEGIN */
-#ifdef _WIN32
-uint32_t gr3_dialogue_wait_adjust(uint32_t addr, uint32_t value);
-#else
-EE_INLINE uint32_t gr3_dialogue_wait_adjust(uint32_t addr, uint32_t value) {
-    (void)addr; return value;
-}
-#endif
-/* GR3_DIALOGUE_WAIT_FIX_V04_END */
-
-/* GR3_MENU_TRANSITION_VU_V08 BEGIN */
-#ifdef _WIN32
-extern int gr3_mt08_active;
-float gr3_mt08_step(uint32_t caller,uint32_t object,uint32_t current_bits,uint32_t target_bits,float delta,float coefficient,float original);
-#else
-#define gr3_mt08_active 0
-EE_INLINE float gr3_mt08_step(uint32_t caller,uint32_t object,uint32_t current_bits,uint32_t target_bits,float delta,float coefficient,float original) {
-    (void)caller;(void)object;(void)current_bits;(void)target_bits;(void)delta;(void)coefficient;return original;
-}
-#endif
-/* GR3_MENU_TRANSITION_VU_V08 END */
-
 EE_INLINE void ee_wr64(uint32_t a, uint64_t v) {
     uint8_t* p = g_ee_pagemap[a >> 24];
     if (EE_LIKELY(p)) { memcpy(p + (a & 0xFFFFF8), &v, 8); return; }
@@ -852,5 +823,3 @@ MMI_FN(pmaddw_dummy) { (void)c; (void)rd; (void)rs; (void)rt; (void)sa; }
 #ifdef __cplusplus
 }
 #endif
-// GR3_DIALOGUE60_CLEAN
-// GR3_VALIDATED_FIXES_CLEANUP_V01

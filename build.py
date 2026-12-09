@@ -1,37 +1,25 @@
 """Build script: writes build.ninja and runs ninja.
 
-Usage: python build.py [--iso PATH] [--offline] [--regenerate] [--copy-iso] [--debug] [--out=NAME] [--gen-only] [target]
+Usage: python build.py [--debug] [--out=NAME] [--gen-only] [target]
 """
 import glob
 import os
 import subprocess
 import sys
-import shutil
-from tools.hdmovies import prepare, finish, configure, deployment_rules, host_tools
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+TC = os.path.join(ROOT, 'toolchain', 'llvm-mingw-20261006-ucrt-x86_64', 'bin')
+NINJA = os.path.join(ROOT, 'toolchain', 'ninja', 'ninja.exe')
 
 
 def p(path):
     return os.path.relpath(path, ROOT).replace('\\', '/')
 
 
-def main(linux=None):
-    if linux is None:
-        linux = sys.platform.startswith('linux')
+def main():
     debug = '--debug' in sys.argv
     # --out=NAME builds into build/NAME with its own ninja file, so several builds can run concurrently
     out = next((a[6:] for a in sys.argv if a.startswith('--out=')), 'debug' if debug else 'release')
-    if '--help' in sys.argv:
-        print(__doc__)
-        return
-    try:
-        prepared_env, remaining, iso, copy_iso = prepare(linux, out, sys.argv[1:])
-    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
-        raise SystemExit(f'Build preparation failed: {exc}') from exc
-    os.environ.update(prepared_env)
-    sys.argv[1:] = remaining
-    TC, NINJA, cc, cxx, windres, ar = host_tools(linux)
     bdir = f'build/{out}'
     opt = '-O1 -g' if debug else '-O2'
     if '--symbols' in sys.argv and not debug:
@@ -45,14 +33,10 @@ def main(linux=None):
         cxx_flags += ' -DGR3_DEBUG=1'
     ldflags = ('-static -mwindows' if not debug else '-static') + f' -Wl,-Map={bdir}/Grandia3.map'
     libs = '-ld3d11 -ldxgi -ld3dcompiler -lxinput1_4 -lole32 -lwinmm -luser32 -lgdi32 -lshell32 -lavrt -lksuser -luuid -lcomctl32 -lwindowscodecs -lcomdlg32 -lwinhttp -lbcrypt -ldwmapi'
-    hd_flags, hd_libs, hd_imports, hd_dlls = configure(ROOT, True)
-    cxx_flags += hd_flags
-    # FFmpeg functions are resolved explicitly at runtime. Do not link its
-    # import libraries: missing optional DLLs must not prevent startup.
     lines = [
         f'builddir = {bdir}',
-        f'cc = {cc}',
-        f'cxx = {cxx}',
+        f'cc = {os.path.join(TC, "clang.exe")}',
+        f'cxx = {os.path.join(TC, "clang++.exe")}',
         f'genflags = {gen_flags}',
         f'cxxflags = {cxx_flags}',
         f'ldflags = {ldflags}',
@@ -73,18 +57,16 @@ def main(linux=None):
         '  rspfile_content = $in',
         '  description = LINK $out',
         'rule rc',
-        '  command = ' + windres + ' --include-dir runtime/res -O coff $in -o $out',
+        '  command = ' + os.path.join(TC, 'windres.exe') + ' --include-dir runtime/res -O coff $in -o $out',
         '  description = RC $in',
         'rule ar',
-        '  command = ' + ar + ' rcs $out @$out.rsp',
+        '  command = ' + os.path.join(TC, 'llvm-ar.exe') + ' rcs $out @$out.rsp',
         '  rspfile = $out.rsp',
         '  rspfile_content = $in',
         '  description = AR $out',
     ]
     objs_gen = []
     files_txt = os.path.join(ROOT, 'generated', 'files.txt')
-    if not os.path.isfile(files_txt) or not open(files_txt).read().strip():
-        raise SystemExit('Generated game code missing. Supply a USA disc 1 ISO to build.py.')
     if os.path.exists(files_txt):
         for f in open(files_txt).read().split():
             src = 'generated/' + f
@@ -119,11 +101,7 @@ def main(linux=None):
     objs_rt.append(f'{bdir}/rt/grandia3_res.o')
     lines.append(f'build {bdir}/libgen.a: ar ' + ' '.join(objs_gen))
     exe = f'{bdir}/Grandia3.exe'
-    copy_lines, dll_outputs = deployment_rules(f'{bdir}/ffmpeg', hd_dlls)
-    lines.extend(copy_lines)
-    implicit = (' | ' + ' '.join(hd_imports)) if hd_imports else ''
-    order_only = (' || ' + ' '.join(dll_outputs)) if dll_outputs else ''
-    lines.append(f'build {exe}: link ' + ' '.join(objs_rt) + f' {bdir}/libgen.a' + implicit + order_only)
+    lines.append(f'build {exe}: link ' + ' '.join(objs_rt) + f' {bdir}/libgen.a')
     lines.append(f'build gen: phony {bdir}/libgen.a')
     lines.append(f'default {exe}')
     ninja_file = os.path.join(ROOT, f'build-{out}.ninja')
@@ -133,13 +111,8 @@ def main(linux=None):
         return
     targets = [a for a in sys.argv[1:] if not a.startswith('--')]
     env = dict(os.environ)
-    env['PATH'] = TC + os.pathsep + env.get('PATH', '')
+    env['PATH'] = TC + os.pathsep + env['PATH']
     r = subprocess.call([NINJA, '-C', ROOT, '-f', ninja_file] + targets, env=env)
-    if r == 0:
-        try:
-            finish(out, iso, copy_iso, require_exe=not targets)
-        except (OSError, ValueError) as exc:
-            raise SystemExit(f'Build output failed: {exc}') from exc
     sys.exit(r)
 
 

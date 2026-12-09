@@ -15,11 +15,6 @@ void on_cd_read(u32 lsn, u32 count, u32 iop_addr);            // IOP sceCdRead
 void on_voice_trans(u32 iop_addr, u32 spu_addr, u32 bytes);   // sceSdVoiceTrans, IOP -> sound RAM
 void on_key_on(int core, int voice, u32 spu_addr);           // --log=spu: logs which disc file a voice plays
 // Current line drawn for a picture of pic_w x pic_h pixels; false when no line is due.
-#if defined(GR3_HD_MOVIES)
-// Clock of the original movie audio, independent of subtitle visibility.
-bool movie_clock(int& number, double& seconds);
-int take_hd_preload_hint();
-#endif
 bool pixels(int pic_w, int pic_h, std::vector<u32>& out, int& w, int& h, u64& version);
 
 }  // namespace subs

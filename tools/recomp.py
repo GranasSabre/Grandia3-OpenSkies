@@ -300,28 +300,6 @@ class Recompiler:
         # ---- FPU
         elif i.kind == 'fpu':
             a(self.emit_fpu(i))
-            # GR3_BLUR_RADIUS_V02: scale only audited signed-byte offset conversions.
-            if self.prefix == 'ee':
-                blur_sites = {
-                    0x001BF67C: (0x468010A0, 2),
-                    0x001BF6E4: (0x468010A0, 2),
-                    0x001C0624: (0x46800860, 1),
-                    0x001C0678: (0x46800860, 1),
-                    0x001C0C54: (0x46800860, 1),
-                    0x001C0CA8: (0x46800860, 1),
-                    0x001C0EFC: (0x46800860, 1),
-                    0x001C0F50: (0x46800860, 1),
-                    0x001C1DB0: (0x46800860, 1),
-                    0x001C1DD4: (0x46800860, 1),
-                    0x001C5C5C: (0x468010A0, 2),
-                    0x001C5CC0: (0x468010A0, 2),
-                }
-                if i.pc in blur_sites:
-                    expected, reg = blur_sites[i.pc]
-                    if i.word != expected or i.fd != reg:
-                        raise ValueError(f'Anti-blur conversion mismatch at {i.pc:08X}')
-                    a(f'/* GR3_BLUR_RADIUS_V02 {i.pc:08X} */')
-                    a(f'if (g_ee_patch[6]) c->fpr[{reg}].f = fpu_mul(c->fpr[{reg}].f, (float)(100 - g_ee_patch[6]) / 100.0f);')
         elif i.kind == 'cop2':
             if op == 'qmfc2':
                 if rt:
@@ -343,33 +321,6 @@ class Recompiler:
             a(f'ee_invalid(c, {hx(i.pc)}, {hx(i.word)});')
         else:
             a(f'#error unhandled op {op} at {i.pc:08x}')
-        # GR3_DIALOGUE60_FIX_V01: only the two audited countdown subtractions.
-        if self.prefix == 'ee' and i.pc in (0x001D9FE0, 0x001DA000):
-            original = 'c->fpr[0].f = fpu_sub(c->fpr[1].f, c->fpr[0].f);'
-            if i.op != 'sub.s' or i.word != 0x46000801 or L != [original]:
-                raise ValueError(f'Dialogue timer instruction mismatch at {i.pc:08X}')
-            L = [f'/* GR3_DIALOGUE60_FIX_V01 {i.pc:08X} */',
-                 'if (gr3_dialogue_timer_fix_active()) { '
-                 'c->fpr[0].f = fpu_sub(c->fpr[1].f, fpu_mul(c->fpr[0].f, 0.5f)); '
-                 'if (c->fpr[0].f < 0.0f) c->fpr[0].f = 0.0f; '
-                 '} else { ' + original + ' }']
-        # GR3_DIALOGUE_WAIT_FIX_V04_BEGIN
-        if self.prefix == 'ee' and i.pc == 0x001DB1EC:
-            addr = self.addr_expr(i)
-            original = f'ee_wr32({addr}, c->fpr[{rt}].u);'
-            if i.op != 'swc1' or L != [original]:
-                raise ValueError(f'Unexpected dialogue wait store at {i.pc:08X}: {i.op} {L}')
-            L = ['/* GR3_DIALOGUE_WAIT_FIX_V04 001DB1EC */',
-                 f'c->fpr[{rt}].u = gr3_dialogue_wait_adjust({addr}, c->fpr[{rt}].u);'] + L
-        # GR3_DIALOGUE_WAIT_FIX_V04_END
-        # GR3_MENU_TRANSITION_VU_V08 BEGIN
-        if self.prefix == 'field' and i.pc == 0x002C9174:
-            if i.op != 'vmulbc' and not i.op.startswith('vmulbc'):
-                raise ValueError('MT08: instruction VU inattendue a 002C9174: '+i.op)
-            if L != ['vu0_vmulbc(c, 14, 1, 2, 3, 0);']:
-                raise ValueError('MT08: emission VU inattendue: '+repr(L))
-            L.append('if (gr3_mt08_active) c->vf[1].f[0] = gr3_mt08_step(ee_rd32(c->r[29].uw[0] + 32u), c->r[16].uw[0], ee_rd32(c->r[29].uw[0] + 96u), ee_rd32(c->r[16].uw[0] + 32u), c->vf[2].f[0], c->vf[3].f[0], c->vf[1].f[0]);')
-        # GR3_MENU_TRANSITION_VU_V08 END
         return L
 
     def emit_fpu(self, i):
@@ -719,5 +670,3 @@ class Recompiler:
             fh.write('\n'.join(tbl) + '\n')
         written.append(fn)
         return written
-# GR3_DIALOGUE60_CLEAN
-# GR3_VALIDATED_FIXES_CLEANUP_V01

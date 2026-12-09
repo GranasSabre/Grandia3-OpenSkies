@@ -9,7 +9,6 @@
 #include "../platform/platform.h"
 #include "../hw/gspipe.h"
 #include <atomic>
-#include <cstdio> // GR3_MT17_CULL_TRACE_INCLUDE
 
 namespace gs {
 
@@ -609,68 +608,6 @@ static inline int cur_ctx() {
     return (int)bits(m, 9, 1);
 }
 
-// GR3_MT17_CULL_TRACE_BEGIN
-// Diagnostic only. Called on GS front-end thread, before draw_primitive.
-static FILE* mt17_file = nullptr;
-static unsigned mt17_frame = 0, mt17_rows = 0, mt17_dropped = 0;
-static unsigned mt17_drawn = 0, mt17_skipped = 0;
-static unsigned long long mt17_total = 0, mt17_lost = 0;
-static double mt17_start = 0;
-static char mt17_buffer[1024*1024];
-static void mt17_tick() {
-    if (mt17_file) {
-        fprintf(mt17_file,"F\t%u\t%.6f\t%u\t%u\t%u\t%u\n",mt17_frame,
-            host_time_sec()-mt17_start,mt17_rows,mt17_dropped,mt17_drawn,mt17_skipped);
-        mt17_total += mt17_rows; mt17_lost += mt17_dropped;
-        mt17_rows=mt17_dropped=mt17_drawn=mt17_skipped=0;
-        if (++mt17_frame >= 360) {
-            fclose(mt17_file); mt17_file=nullptr;
-            log_write(LOG_GS,"MT17 done: 360 vblanks, %llu rows, %llu omitted",mt17_total,mt17_lost);
-        }
-        return;
-    }
-    const std::string req=exe_dir()+"/menu_transition_culling.request";
-    FILE* f=fopen(req.c_str(),"rb");
-    if (!f) return;
-    fclose(f);
-    if (std::remove(req.c_str())!=0) return;
-    mt17_file=fopen((exe_dir()+"/menu_transition_culling.tsv").c_str(),"wb");
-    if (!mt17_file) { log_write(LOG_GS,"MT17 cannot open output"); return; }
-    setvbuf(mt17_file,mt17_buffer,_IOFBF,sizeof(mt17_buffer));
-    mt17_frame=mt17_rows=mt17_dropped=mt17_drawn=mt17_skipped=0;
-    mt17_total=mt17_lost=0; mt17_start=host_time_sec();
-    fprintf(mt17_file,"# MT17 GS vertex assembly. No geometry changes. x/y/u/v /16. draw=0 means no draw kick on completing vertex; not necessarily an error.\n");
-    fprintf(mt17_file,"# P\tframe\tsequence\tdraw\tinput_prim\toutput_prim\tn\tfbp\ttbp\ttw\tth\ttpsm\tcsa\tfst\tscx0\tscx1\tscy0\tscy1\tvertices: x,y,z,u,v,s,t,q,r,g,b,a (repeat n)\n");
-    fprintf(mt17_file,"# F\tframe\tseconds\trows\tdropped\tdrawn\tskipped\n");
-    log_write(LOG_GS,"MT17 armed: 360 vblanks, glyphs and menu marker before draw_primitive");
-}
-static void mt17_primitive(int output_prim, const Vertex* v, int n, bool draw) {
-    if (!mt17_file) return;
-    const u64 m=(st.prmodecont&1)?st.prim:st.prmode;
-    if (!bits(m,4,1)) return;
-    const Context& cx=st.ctx[cur_ctx()];
-    const unsigned tbp=(unsigned)bits(cx.tex0,0,14), psm=(unsigned)bits(cx.tex0,20,6);
-    const unsigned tw=(unsigned)bits(cx.tex0,26,4), th=(unsigned)bits(cx.tex0,30,4);
-    // All matching font atlases, both buffer addresses; include marker atlas.
-    const bool font=tw==8 && th==8 && psm==20;
-    const bool marker=tbp==0x3a20 && tw==7 && th==6 && psm==19;
-    if (!font && !marker) return;
-    if (draw) ++mt17_drawn; else ++mt17_skipped;
-    if (mt17_rows>=4000) { ++mt17_dropped; return; }
-    fprintf(mt17_file,"P\t%u\t%u\t%d\t%u\t%d\t%d\t%x\t%x\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u",
-        mt17_frame,mt17_rows++,(int)draw,(unsigned)bits(st.prim,0,3),output_prim,n,
-        (unsigned)bits(cx.frame,0,9)*32,tbp,tw,th,psm,(unsigned)bits(cx.tex0,56,5),
-        (unsigned)bits(m,8,1),(unsigned)bits(cx.scissor,0,11),(unsigned)bits(cx.scissor,16,11),
-        (unsigned)bits(cx.scissor,32,11),(unsigned)bits(cx.scissor,48,11));
-    for (int i=0;i<n;++i) {
-        const Vertex& a=v[i];
-        fprintf(mt17_file,"\t%d,%d,%u,%d,%d,%.8g,%.8g,%.8g,%u,%u,%u,%u",
-            (int)a.x,(int)a.y,(unsigned)a.z,(int)a.u,(int)a.v,(double)a.s,(double)a.t,(double)a.q,
-            (unsigned)a.r,(unsigned)a.g,(unsigned)a.b,(unsigned)a.a);
-    }
-    fputc('\n',mt17_file);
-}
-// GR3_MT17_CULL_TRACE_END
 static void vertex_kick(u64 xyz, bool has_fog, bool draw) {
     g_vram_gen++;
     int c = cur_ctx();
@@ -697,14 +634,12 @@ static void vertex_kick(u64 xyz, bool has_fog, bool draw) {
     int prim = (int)bits(st.prim, 0, 3);
     switch (prim) {
     case 0:  // point
-        mt17_primitive(0, &v, 1, draw); // GR3_MT17_CULL_TRACE_DRAW
         if (draw) draw_primitive(0, &v);
         st.vcount = 0;
         break;
     case 1:  // line
         st.vq[st.vcount++] = v;
         if (st.vcount == 2) {
-            mt17_primitive(1, st.vq, 2, draw); // GR3_MT17_CULL_TRACE_DRAW
             if (draw) draw_primitive(1, st.vq);
             st.vcount = 0;
         }
@@ -712,7 +647,6 @@ static void vertex_kick(u64 xyz, bool has_fog, bool draw) {
     case 2:  // line strip
         st.vq[st.vcount++] = v;
         if (st.vcount == 2) {
-            mt17_primitive(1, st.vq, 2, draw); // GR3_MT17_CULL_TRACE_DRAW
             if (draw) draw_primitive(1, st.vq);
             st.vq[0] = st.vq[1];
             st.vcount = 1;
@@ -721,7 +655,6 @@ static void vertex_kick(u64 xyz, bool has_fog, bool draw) {
     case 3:  // triangle
         st.vq[st.vcount++] = v;
         if (st.vcount == 3) {
-            mt17_primitive(3, st.vq, 3, draw); // GR3_MT17_CULL_TRACE_DRAW
             if (draw) draw_primitive(3, st.vq);
             st.vcount = 0;
         }
@@ -729,7 +662,6 @@ static void vertex_kick(u64 xyz, bool has_fog, bool draw) {
     case 4:  // triangle strip
         st.vq[st.vcount++] = v;
         if (st.vcount == 3) {
-            mt17_primitive(3, st.vq, 3, draw); // GR3_MT17_CULL_TRACE_DRAW
             if (draw) draw_primitive(3, st.vq);
             st.vq[0] = st.vq[1];
             st.vq[1] = st.vq[2];
@@ -739,7 +671,6 @@ static void vertex_kick(u64 xyz, bool has_fog, bool draw) {
     case 5:  // triangle fan
         st.vq[st.vcount++] = v;
         if (st.vcount == 3) {
-            mt17_primitive(3, st.vq, 3, draw); // GR3_MT17_CULL_TRACE_DRAW
             if (draw) draw_primitive(3, st.vq);
             st.vq[1] = st.vq[2];
             st.vcount = 2;
@@ -748,7 +679,6 @@ static void vertex_kick(u64 xyz, bool has_fog, bool draw) {
     case 6:  // sprite
         st.vq[st.vcount++] = v;
         if (st.vcount == 2) {
-            mt17_primitive(6, st.vq, 2, draw); // GR3_MT17_CULL_TRACE_DRAW
             if (draw) draw_primitive(6, st.vq);
             st.vcount = 0;
         }
@@ -989,7 +919,6 @@ static void sync_display_buffer(int c, int h) {
 }
 
 void present_frame() {
-    mt17_tick(); // GR3_MT17_CULL_TRACE_TICK
     if (g_vram_dump_at > 0 && kernel::emu_time() >= g_vram_dump_at) raster_flush();
     if (g_vram_dump_at > 0 && kernel::emu_time() >= g_vram_dump_at) {
         g_vram_dump_at = 0;

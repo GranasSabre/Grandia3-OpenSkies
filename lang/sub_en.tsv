@@ -7,7 +7,6 @@
 54	5.88	7.26	Hmm?
 54	9.98	11.40	Hmph!
 54	20.70	23.29	Aagghhh! He's over there again!
-55	13.60	17.05	Hey, hey, hey! What the hell are you doing?
 55	18.10	20.42	What? Get out of the way!
 5a	11.16	14.88	Master Kornell! We can't find the Communicator anywhere!
 5a	15.09	19.09	One girl alone in the forest isn't going to get far. Not on foot.
@@ -39,7 +38,7 @@
 5c	50.90	52.94	Ugh...! Aghhh...!!
 5c	55.34	58.16	You think you're pretty smart, huh?!
 5c	59.10	61.70	I've never seen you two before.
-5c	61.72	65.25	We're gonna get that Communicator, no matter what it takes!
+5c	64.14	66.59	We're gonna get that Communicator, no matter what it takes!
 5c	66.64	68.32	Be on your guard, Yuki!
 5c	68.37	69.79	Okay!
 62	4.78	6.47	Here they are, Miranda.
@@ -186,9 +185,6 @@
 6f	45.62	47.65	...I'll take control...
 6f	47.70	50.47	...of my life!
 6f	51.71	53.05	Ah!
-6f	53.90	57.20	Maybe this is what my purpose in life has been all along.
-6f	58.38	60.60	And if that's really the case, then...
-6f	60.64	63.50	I can't run away from my destiny.
 6f	65.81	68.18	He'll win. I know he will.
 6f	69.35	70.95	Alfina...
 6f	71.65	74.96	I have faith in him. I believe in his strength.
@@ -223,7 +219,7 @@
 70	114.45	116.59	Wow... One of a kind.
 70	117.92	121.73	And until I've been everywhere... it'll remain incomplete.
 70	122.48	125.48	My greatest dream is finishing this map!
-70	130.32	137.60	But there's one small problem. Without a ship to sail the world, it'll be impossible.
+70	130.32	135.29	But there's one small problem.
 70	138.38	143.25	So... if my map is never going to be finished, I might as well give up... my dream.
 70	145.48	148.27	Yeah, yeah, yeah. You're breakin' my heart.
 70	148.32	152.32	That's no excuse for tricking us. We wouldn't be in this situation if it wasn't for you.
@@ -254,7 +250,7 @@
 71	17.08	19.85	I give you all my word as a sailor!
 71	20.14	24.14	Here and now, I'm wagering my precious bachelorhood at this table!
 71	24.31	26.05	Huh...?!
-71	27.32	34.20	The stakes are high, and if I lose, then I promise to marry Bianca.
+71	29.82	31.70	If I lose...
 71	34.84	38.03	Noooo...!
 71	38.08	39.89	What...?! Marry her?!
 71	39.94	40.44	Wha-?
@@ -328,14 +324,12 @@
 7a	79.98	82.09	I'm here.
 7a	87.22	91.41	Your hand... is so warm...
 7a	92.45	94.33	Let's go. Home.
-7b	10.30	11.92	Listen, someone's over there.
-7b	11.94	12.85	Right.
 7b	42.74	44.48	Who's there?
 7b	44.74	48.17	Um, What are-- what are you doing here?
 7b	51.47	54.11	The bonds. I have to sever them.
 7b	57.34	59.76	The bonds between our worlds.
 7b	59.81	63.26	This world must be wiped from your world's memory.
-7b	65.54	68.69	The Verse Realm must be forgotten.
+7b	65.54	68.69	This world must be wiped from your world's memory.
 7b	68.74	70.70	The Verse Realm?!
 7b	74.61	76.35	Go home now.
 7b	76.64	78.15	Forget.
@@ -362,7 +356,6 @@
 7c	79.56	81.83	I'm glad you're safe.
 7c	83.90	85.77	Uh-- thank you.
 7d	1.96	4.28	A dead, lifeless world...
-7d	5.04	7.60	That place was really strange, wasn't it?
 7d	9.19	11.16	It was beautiful.
 7d	12.03	14.44	And yet, somehow so hollow.
 7d	17.79	20.16	Yuki, I want to thank you.
@@ -375,13 +368,6 @@
 7d	48.19	51.19	As if no blood was flowing through them.
 7d	53.36	56.23	And... her eyes were so sad.
 7d	56.49	59.53	I know I'll never forget it. I think--
-7d	60.00	67.46	I wish I could do something to help warm her up, but...
-7d	67.48	68.60	But what?
-7d	68.70	70.50	Why did she stay there?
-7d	71.14	74.00	Why didn't she come with us when she had the chance?
-7d	74.18	77.44	I want to help her so badly, but I just don't know how.
-7d	77.46	79.10	What can I do?
-7d	79.74	80.90	Alfina...
 7d	92.46	94.11	Let's fly.
 7d	94.39	95.09	What?
 7d	95.14	99.41	You don't have to worry any more. We'll find the answer.
@@ -461,7 +447,6 @@
 83	1.04	3.34	Lem Fruit, eh? Ha!
 83	4.51	7.82	So that little dragon rider helped you out, eh?
 83	8.01	9.52	Uhhh...
-83	9.54	15.20	It used to be that if someone brought me a Lem Fruit, I'd make 'em one of my Schmidt custom jobs.
 83	15.24	17.61	What?! Then... you mean--?
 83	17.87	24.74	But... I haven't had anyone bring me a genuine Lem Fruit in years. Certainly not a wet-behind-the-ears kid like you.
 83	25.61	28.45	Huh...?! You mean there are- fake Lem Fruits?!
@@ -474,34 +459,26 @@
 84	5.42	6.47	Give it here.
 84	7.64	9.54	Eh? Oh! Here!
 84	9.59	11.02	Hmpf.
-84	22.75	26.75	Say, kid, you know those plans of yours...
 84	27.02	29.21	They're kind of interesting.
 84	29.26	30.91	R-- really?!
 84	30.96	33.06	Yes. But that's all.
-84	33.80	36.15	If you build it like that, it'll crash.
-84	36.18	37.86	The body isn't strong enough.
 84	37.89	39.86	Not again...
 84	40.86	42.37	Listen.
 84	44.52	47.96	You crashed 19, hm? Why haven't you given up yet?
 84	50.56	52.57	There's no reason.
 84	53.06	55.92	It's just that I love flying so much.
-84	56.20	58.65	Because I need to be free.
 84	62.18	64.31	Ahhh... Here we are.
 84	65.19	68.82	Oh, wow, is that-- is that a Schmidt airplane emblem?!
 84	77.59	80.84	This is the only frame I've got that's almost ready to go.
 84	80.89	84.88	I'll fix it up for you. kid. You can come pick it up tomorrow.
 84	88.12	89.77	All right!
-84	93.89	95.40	Thank you, Schmidt!
-84	95.42	98.04	I'll take good care of her. I promise!
+84	93.89	96.92	Thank you, Schmidt!
 84	98.09	100.28	Congratulations, Yuki!
 84	100.46	102.69	We got a plane, Alfina!
-85	17.35	19.90	Saying goodbye to the sea, Yuki?
 85	20.60	21.98	Huh?
+85	22.46	22.98	Then I guess... Miranda knows too, doesn't she?
 85	23.03	27.26	Don't play dumb. You're going to Arcriff. With Alfina, aren't you?
-85	29.16	32.50	Then I guess... Miranda knows too, doesn't she?
 85	32.63	34.01	Yup.
-85	36.46	37.95	Look, I'm sorry.
-85	38.16	41.80	I planned to tell you both earlier, but I never got the chance.
 85	42.20	45.02	Hey. Don't worry. Aw. Don't worry...
 85	45.26	48.08	There's only one thing I wanna know.
 85	51.13	54.35	Now that you''finally managed to get your wings...
@@ -517,9 +494,8 @@
 85	95.93	99.11	It's all right. No, I won't try to stop you.
 85	99.60	101.02	Wha-?
 85	102.00	105.49	Last night... Alonso and I had a long talk. Alonso.
-85	106.16	109.07	We decided we won't be going to Arcriff.
+85	106.16	109.07	So, you'll go back to Anfog Village?
 85	109.93	112.79	So, you'll go back to Anfog Village?
-85	113.82	114.95	Mm-mm.
 85	115.30	117.67	I thought about it, but...
 85	119.66	122.89	For once, I think I should make myself happy.
 85	124.78	129.05	You helped me realize that. Thank you.
@@ -533,8 +509,6 @@
 86	49.68	52.06	He's got a good head. He'll be fine.
 86	52.11	54.54	Huh? Oh...
 86	55.44	59.31	When it comes to flying, madam... I assure you I never lie.
-8a	12.00	16.70	Hmm? Who's that? At this hour...
-8a	17.42	20.60	Al-Alfina!
 8a	21.86	23.15	I couldn't sleep.
 8a	23.20	25.17	But!
 8a	26.10	28.07	Just get in here!
@@ -542,20 +516,14 @@
 8a	35.60	36.98	Huh?
 8a	37.17	41.60	Well you see... This is the place where I slept when I was just a little girl.
 8a	43.80	47.44	Really? So this was your room? Wow.
-8a	50.00	56.00	Hmm... When I was a child, this room seemed so gigantic to me.
-8a	56.02	59.45	It made me feel as though I was the only person in the whole world.
-8a	60.00	62.00	You were all alone?
-8a	62.02	63.15	Mm-mm.
-8a	63.84	65.00	Hmm?
 8a	70.54	72.23	Here it is!
 8a	72.50	73.85	Come and look!
 8a	73.90	75.28	Huh?
-8a	78.27	83.80	See? This is me. Or it's supposed to be, anyway.
+8a	78.27	79.65	See?
 8a	85.54	87.89	Then are you the one who drew it?
 8a	87.94	89.62	Mm-hm... Heh-
 8a	89.67	92.67	And the person next to you... is that...
 8a	93.40	96.24	Yes, My brother, Emelious.
-8a	104.00	106.50	It was twelve years ago.
 8a	106.97	109.65	I watched the ceremony from here.
 8b	1.82	3.73	This way, sir.
 8b	18.98	20.59	Alfina...
@@ -674,8 +642,6 @@
 96	21.42	29.09	It's been many years since our Communicator disappeared. Drak hasn't spoken a word to any of us since.
 96	30.76	40.46	All we can do now is protect him. That is our duty and we will uphold the oaths we've taken! So begone with you all!
 96	42.49	46.25	But, Alfina... is a Communicator! And we need your help!!
-96	48.00	52.60	I beg you! You must let me go see Drak!
-96	53.00	57.05	I know that he will talk to me!
 96	57.09	65.09	Ulf is nothing but a traitor! He turned his back on his people! So, why should we believe his friends?
 96	67.06	74.62	What's with you people? You're all so stubborn!! Alright then! I'll just have to break down the door!
 96	77.76	79.86	Do not to harm them.
@@ -686,13 +652,12 @@
 97	3.80	6.13	T-This is Drak...?
 97	18.12	22.53	Oh, great Drak! It is an honor to meet you.
 97	25.45	30.45	I understand that Emelious has destroyed Arcriff.
-97	31.45	39.95	I never would have believed that anyone would be able to harness the enormous power of Xorn.
+97	31.45	39.95	I never would have believed that anyone would be able...
 97	40.22	42.41	The power of Xorn...?!
 97	42.88	46.42	Tell me... what will my brother do with that power?!
 97	48.62	62.45	All of your questions will be revealed... in time. Alfina... As a Communicator, you will grow... to understand time.
 97	65.78	76.45	But you are still so young... For now..., just believe in the ebb and flow of time.
 97	79.15	81.25	The flow... of time?
-97	86.90	88.10	I believe!
 97	110.45	123.45	This orb contains all of my power. As long as you keep it with you... it should protect you from the power of Xorn.
 97	125.92	126.42	Ah...
 97	125.92	126.42	Ah...
@@ -920,7 +885,7 @@ b1	52.04	57.15	My children. You must not avert your eyes from the truth.
 b1	58.08	59.68	Seiba...!
 b1	63.66	66.53	Damn you, Emelious!
 b1	68.38	74.58	Finally we meet. The last... of the Guardians!!
-b1	79.41	83.25	Alfina, you are a Communicator, but you are also human.
+b1	79.41	83.25	Alfina. You are a Communicator, I am human.
 b2	0.80	1.30	Xorn and I... shall be one!
 b2	1.32	5.35	Xorn and I... shall be one!
 b2	9.23	10.75	Soon...
@@ -992,30 +957,17 @@ c0	13.25	20.03	We can fly!
 c0	20.08	22.25	Yuki... you did it!
 c3	12.33	15.42	Communicator conveys the Guardian's words.
 c3	15.86	19.86	We deliver the guidance and wisdom of the Guardians to the world.
-c3	21.94	24.58	I had complete faith in my brother.
 c3	24.60	26.07	Now...
-c3	26.09	29.45	I believe that he was destined to become a Communicator.
 c3	31.60	33.61	But that was then.
 c3	36.26	38.77	I guess that destiny is mine.
 c3	41.56	43.84	That isn't true, Alfina.
-c3	44.63	45.15	Uh?
-c3	45.17	48.65	You chose the path you want to follow in life.
-c3	50.00	51.60	Yuki...
-c3	51.62	55.55	Both of us chose to come here. We decided.
-c3	60.00	65.80	Your hands are so nice and warm.
-c3	70.00	72.70	I hope it'll be sunny tomorrow.
+c3	44.63	45.96	Uh?
 c3	73.90	75.28	Yes.
 c5	12.18	14.16	Ulf! What're YOU doing here?
 c5	14.21	15.90	Hey, Yuki!!
 c5	17.01	21.08	What a surprise! Come here you!
 c6	7.33	8.89	Alfina?!
 c6	12.24	15.84	Why?! Why doesn't he want to be connected to me?!
-c6	15.86	18.95	Why would he want to hurt himself like that?
-c6	19.10	21.10	Why would he laugh the way he did?
-c6	21.14	22.80	Snap out of it, Alfina!
-c6	25.76	28.25	The Guardians are all dead now.
-c6	31.00	35.80	I'm the only one who can save my brother.
-c6	38.94	40.90	I just...
 c6	41.36	42.08	I have to go...!
 c6	42.13	43.92	Wait, Alfina!
 c6	46.67	54.47	I can't imagine what Emelious... is going through. But... I can help you! Let me!!
@@ -1025,12 +977,9 @@ c6	85.04	90.24	Yuki! There's a Guardian... still alive somewhere!!
 c6	91.23	92.61	Yes!
 c7	5.98	13.61	Ohhh... Rotts is gone. He left already... Darn.
 c8	7.70	11.53	Man, I wish I had wings, too...
-c8	14.36	15.85	Well, I did once.
-c8	15.88	18.00	My friend and I built our own airplane.
 c8	18.09	22.09	I tried to fly to the mainland with it, but it- didn't work out.
 c8	23.16	24.94	The mainland...
 c8	25.06	31.89	I made him a promise. I told him that our dream was gonna come true. I said I'd become the best pilot in the world.
-c8	34.52	38.20	Tell me, what does it mean to be the best in the world?
 c8	38.23	39.61	Huh?
 c8	39.89	43.89	How do you know if you've succeeded? Who decides that you're the best one?
 c8	45.59	47.29	W-- well...
@@ -1056,10 +1005,6 @@ cf	12.23	15.64	What do you think? Don't they make a cute couple?
 cf	15.70	17.30	Hmmmmm...
 cf	18.10	20.98	Come on, Alfina. We'd better get going.
 cf	21.80	23.45	Oh. Okay.
-d2	3.65	5.90	This goes over here.
-d2	11.40	12.85	Excuse me.
-d2	13.64	16.40	Is there anything that I can do to help?
-d2	16.74	19.65	Oh, you're feeling better?
 d2	20.86	23.63	Yes. I would like to help.
 d2	24.88	29.51	Great. Then we're gonna put you to work. Let's see here...
 d4	15.84	17.45	There...!

@@ -3,13 +3,6 @@
 // paused while it is open. Changes apply at once and are saved when the menu closes.
 #define UNICODE
 #include "platform.h"
-#include "coop_input.h"
-#include "coop_battle_assignment.h"
-#include "coop_turn_indicator.h"
-#include "coop_player_names.h"
-#include <array>
-#include <utility>
-#include "hdmovies.h"
 #include "../ee/kernel.h"
 #include "../savestate.h"
 #include <windows.h>
@@ -54,125 +47,10 @@ int g_first = 0;   // first row shown when the list scrolls
 bool g_disc_confirm = false, g_quit_confirm = false;
 std::wstring g_note;
 std::mutex g_mu;
-// COOP_PLAYER_NAMES_V044: edited only on the F1 window thread under g_mu.
-coop_player_names::Draft g_name_draft;
-constexpr const wchar_t* g_name_labels[]={L"Spieler 1: Name",L"Spieler 2: Name",L"Spieler 3: Name",L"Spieler 4: Name"};
-int player_name_row(const wchar_t* label) {
-    if (label) for (int p=0;p<4;++p) if (std::wcscmp(label,g_name_labels[p])==0) return p;
-    return -1;
-}
-
 std::vector<u32> g_px;
 int g_w = 0, g_h = 0, g_target_h = 0;
 std::atomic<int> g_target_w{0};  // the window width (the menu may not be wider)
 u64 g_version = 1, g_drawn = 0;
-
-void tab_range(int t, int* first, int* end);
-int tab_of(int sel);
-
-// COOP_DIAGNOSTICS_V011
-// Diagnostic data belongs to the overlay (g_mu); the capture flag is read by
-// the controller polling thread without taking the overlay lock.
-std::atomic<bool> g_coop_capture{false};
-constexpr const wchar_t* g_diag_labels[5] = {
-    L"XInput slot 0", L"XInput slot 1", L"XInput slot 2", L"XInput slot 3", L"PlayStation HID (native)"
-};
-constexpr const wchar_t* g_capture_label = L"Controller test (keyboard exit)";
-std::array<std::wstring, 5> g_diag_rows{};
-std::array<std::wstring, 5> g_diag_help{};
-double g_diag_next = 0.0;
-
-int diagnostic_index(const wchar_t* label) {
-    if (!label) return -1;
-    for (int i = 0; i < coop::source_count; ++i)
-        if (std::wcscmp(label, g_diag_labels[i]) == 0) return i;
-    return -1;
-}
-
-std::wstring diag_button_names(WORD bits) {
-    struct Button { WORD bit; const wchar_t* name; };
-    static constexpr Button names[] = {
-        {XINPUT_GAMEPAD_A, L"A"}, {XINPUT_GAMEPAD_B, L"B"},
-        {XINPUT_GAMEPAD_X, L"X"}, {XINPUT_GAMEPAD_Y, L"Y"},
-        {XINPUT_GAMEPAD_LEFT_SHOULDER, L"LB"}, {XINPUT_GAMEPAD_RIGHT_SHOULDER, L"RB"},
-        {XINPUT_GAMEPAD_BACK, L"Back"}, {XINPUT_GAMEPAD_START, L"Start"},
-        {XINPUT_GAMEPAD_LEFT_THUMB, L"L3"}, {XINPUT_GAMEPAD_RIGHT_THUMB, L"R3"},
-        {XINPUT_GAMEPAD_DPAD_UP, L"Up"}, {XINPUT_GAMEPAD_DPAD_DOWN, L"Down"},
-        {XINPUT_GAMEPAD_DPAD_LEFT, L"Left"}, {XINPUT_GAMEPAD_DPAD_RIGHT, L"Right"}
-    };
-    std::wstring out;
-    for (const auto& b : names) if (bits & b.bit) {
-        if (!out.empty()) out += L" ";
-        out += b.name;
-    }
-    return out.empty() ? L"-" : out;
-}
-
-int diag_axis(SHORT v) {
-    // Quantize only the display, never modify the actual gameplay input.
-    return int(v) * 100 / (v < 0 ? 32768 : 32767);
-}
-
-void refresh_coop_diagnostics_locked() {
-    if (g_items.empty()) return;
-    int first, end;
-    tab_range(tab_of(g_sel), &first, &end);
-    if (first >= end || !g_items[first].label ||
-        std::wcscmp(g_items[first].label, L"Lokaler Koop (experimentell)") != 0) {
-        g_diag_next = 0.0;
-        return;
-    }
-    const double now = host_time_sec();
-    if (now < g_diag_next && now + 0.25 >= g_diag_next) return;
-    g_diag_next = now + 0.10; // only the visible Multiplayer tab, max 10 polls/s
-    const unsigned mode = coop_mode();
-    bool changed = false;
-    XINPUT_STATE raw[coop::source_count]{};
-    bool present[coop::source_count]{};
-    int assigned[coop::max_players]{};
-    coop_snapshot(raw, present, assigned);
-    coop::Assignment reserved{};
-    std::copy_n(assigned, coop::max_players, reserved.begin());
-    const int active_host = coop::host_player(reserved, present);
-    for (int i = 0; i < coop::source_count; ++i) {
-        const auto& xs = raw[i];
-        std::wstring row, detail;
-        int player = -1;
-        if (coop_enabled(mode)) for (int p = 0; p < coop_players(mode); ++p)
-            if (assigned[p] == i) player = p;
-        std::wstring scope = !coop_enabled(mode) ? L"Co-op OFF" : player >= 0 ?
-            coop_player_label(player) : L"Waiting / not assigned";
-        if (player >= 0 && player == active_host)
-            scope += player == 0 ? L" (Host)" : L" (Temporary host)";
-        if (present[i]) {
-            const auto& p = xs.Gamepad;
-            wchar_t mask[16]{};
-            std::swprintf(mask, sizeof(mask) / sizeof(mask[0]), L"0x%04X", unsigned(p.wButtons));
-            row = (player >= 0 ? L"P" + std::to_wstring(player + 1) +
-                    (player == active_host ? (player == 0 ? L" Host | " : L" Temp. host | ") : L" | ") :
-                   std::wstring(L"Connected | ")) + mask;
-            detail = scope + L" | Buttons: " + diag_button_names(p.wButtons) + L"\n";
-            wchar_t axes[160]{};
-            std::swprintf(axes, sizeof(axes) / sizeof(axes[0]),
-                          L"LX %d%%  LY %d%%  RX %d%%  RY %d%%  LT %u/255  RT %u/255",
-                          diag_axis(p.sThumbLX), diag_axis(p.sThumbLY),
-                          diag_axis(p.sThumbRX), diag_axis(p.sThumbRY),
-                          unsigned(p.bLeftTrigger), unsigned(p.bRightTrigger));
-            detail += axes;
-        } else {
-            row = player >= 0 ? L"P" + std::to_wstring(player + 1) + L" Reserved (offline)" : L"Not detected";
-            if (player >= 0) scope += L" | Seat reserved until reconnect";
-            detail = scope + (i == coop::hid_source ?
-                L" | Waiting for native PlayStation reports." : L" | No XInput state.");
-        }
-        if (g_diag_rows[i] != row || g_diag_help[i] != detail) {
-            g_diag_rows[i] = std::move(row);
-            g_diag_help[i] = std::move(detail);
-            changed = true;
-        }
-    }
-    if (changed) ++g_version;
-}
 
 std::wstring onoff(bool b) { return b ? L"An" : L"Aus"; }
 
@@ -249,17 +127,7 @@ void build_items() {
                        [&c](int dir) { c.filter = (c.filter + (dir < 0 ? 2 : 1)) % 3; }});
     g_items.push_back({L"Nachschärfen", [&c] { return c.sharpen ? std::to_wstring(c.sharpen) : std::wstring(L"Aus"); },
                        [&c](int dir) { c.sharpen = clampi(c.sharpen + (dir ? dir : 1) * 10, 0, 100); }});
-    g_items.push_back({L"Unschärfe (experimentell)", [&c] { return std::to_wstring(c.blur_intensity) + L" %"; },
-                       [&c](int dir) {
-                           c.blur_intensity = clampi(c.blur_intensity + (dir ? dir : 1) * 10, 0, 100);
-                           apply_patches();
-                           kernel::g_preview_vblanks = 8;
-                       }});
     g_items.push_back({L"HD-Texturen", [&c] { return onoff(c.hd_textures); }, drawn(c.hd_textures)});
-#if defined(GR3_HD_MOVIES)
-    g_items.push_back({L"HD Movies", [&c] { return onoff(c.hd_movies); },
-                        toggle(c.hd_movies, [&c] { hdmovies::set_enabled(c.hd_movies); })});
-#endif
     g_items.push_back({L"Scharfe Schrift", [&c] { return onoff(c.sharp_text); }, drawn(c.sharp_text)});
     g_items.push_back({L"Kinobalken entfernen (experimentell)", [&c] { return onoff(c.remove_letterbox); },
                        drawn(c.remove_letterbox, [&c] { g_ee_patch[1] = g_ee_patch[2] = c.remove_letterbox; })});
@@ -317,70 +185,16 @@ void build_items() {
                            overlay_set_open(false);
                            open_settings(main_hwnd());
                        }});
-    g_items.push_back({nullptr, [] { return std::wstring(L"Mehrspieler"); }, nullptr, true});
-    g_items.push_back({L"Lokaler Koop (experimentell)", [] { return onoff(coop_enabled(coop_mode())); },
-                       [](int) { const auto m = coop_mode(); set_coop_mode(!coop_enabled(m), coop_players(m)); }});
-    g_items.push_back({L"Spieleranzahl", [] { return std::to_wstring(coop_players(coop_mode())); },
-                       [](int dir) { const auto m = coop_mode(); int n = coop_players(m) + (dir < 0 ? -1 : 1);
-                                     set_coop_mode(coop_enabled(m), n < 2 ? 4 : n > 4 ? 2 : n); }});
-    // COOP_EXPLORATION_V022: F1 navigation is unchanged; only game pad routing is filtered.
-    g_items.push_back({L"Erkundungssteuerung", [] { return std::wstring(tr(coop_host_only() ? L"Nur Gastgeber" : L"Alle Spieler")); },
-                       [](int) { set_coop_host_only(!coop_host_only()); }});
-    // COOP_PLAYER_NAMES_V044: configure all reserved seats, even offline.
-    for (int p=0;p<4;++p) {
-        g_items.push_back({g_name_labels[p],[p] {
-            if (g_name_draft.seat==p)
-                return L"["+g_name_draft.text+(g_name_draft.all?L"]":L"|]");
-            auto name=coop_player_name(p);
-            return name.empty()?std::wstring(tr(L"Standardname")):L"["+name+L"]";
-        },[](int) { /* Enter handled by overlay_handle_key, arrows do nothing. */ }});
-    }
-    // COOP_BATTLE_ASSIGNMENT_V032: known characters can be configured outside battle.
-    // During battle the observer provides the actual roster, including unknown tags.
-    for (const auto& character : coop_battle_assignment::characters) {
-        const unsigned tag=character.tag;
-        g_items.push_back({character.label, [tag] {
-            const int owner=coop_battle_owner(tag);
-            std::wstring result=coop_player_label(owner-1);
-            const auto party=coop_battle_party();
-            if (party && coop_battle_assignment::in_party(party,tag)) result+=L" *";
-            return result;
-        }, [tag](int dir) {
-            // All four reserved seats are configurable, even if currently offline.
-            set_coop_battle_owner(tag, (coop_battle_owner(tag)+(dir<0?4:1))%5);
-        }});
-    }
-    const auto party=coop_battle_party();
-    for (unsigned i=0; i<4; ++i) {
-        const unsigned tag=coop_battle_assignment::party_tag(party,i);
-        if (!tag || coop_battle_assignment::index(tag)>=0) continue;
-        g_items.push_back({L"Kampf: Unbekannt", [tag] {
-            wchar_t code[16]; std::swprintf(code,16,L"%04X",tag);
-            return std::wstring(tr(L"Alle Spieler"))+L" ("+code+L")";
-        }, nullptr});
-    }
-    // COOP_TURN_VIBRATION_V040
-    g_items.push_back({L"Zuganzeige", [] { return onoff(coop_turn_indicator_enabled()); },
-                       [](int) { set_coop_turn_indicator(!coop_turn_indicator_enabled()); }});
-    g_items.push_back({L"Zugvibration", [] { return onoff(coop_turn_vibration()); },
-                       [](int) { set_coop_turn_vibration(!coop_turn_vibration()); }});
-    g_items.push_back({L"Zugvibration Stärke", [] { return std::to_wstring(coop_turn_strength())+L" %"; },
-                       [](int dir) { int n=coop_turn_strength()+(dir<0?-10:10); set_coop_turn_strength(n<10?100:n>100?10:n); }});
-    g_items.push_back({L"Zugvibration Dauer", [] { return std::to_wstring(coop_turn_duration())+L" ms"; },
-                       [](int dir) { static constexpr int values[]={100,200,300,500}; int i=0;
-                           for (;i<3 && values[i]!=coop_turn_duration();++i) {} 
-                           set_coop_turn_duration(values[(i+(dir<0?3:1))%4]); }});
-    // Read-only rows remain selectable so their help panel shows live axes.
-    g_items.push_back({g_capture_label, [] { return onoff(g_coop_capture.load()); },
-                       [](int) { g_coop_capture.store(!g_coop_capture.load()); }});
-    for (int i = 0; i < coop::source_count; ++i) {
-        g_items.push_back({g_diag_labels[i], [i] {
-            return g_diag_rows[i].empty() ? std::wstring(L"Waiting...") : g_diag_rows[i];
-        }, nullptr});
-    }
     g_items.push_back({nullptr, [] { return std::wstring(L"System"); }, nullptr, true});
     g_items.push_back({L"Beim Start nach Updates suchen", [&c] { return onoff(c.update_check == 1); },
                        [&c](int) { c.update_check = c.update_check == 1 ? 0 : 1; }});
+    g_items.push_back({L"PS2-Spielstand importieren …", [] { return std::wstring(L"öffnen"); }, [](int dir) {
+                           if (dir != 0) return;
+                           std::wstring m = import_ps2_save_dialog(main_hwnd());
+                           std::lock_guard<std::mutex> lk(g_mu);
+                           if (!m.empty()) g_note = m;
+                           g_version++;
+                       }});
     g_items.push_back({L"Größe dieses Menüs", [&c] { return std::to_wstring(clampi(c.menu_size, 100, 200)) + L" %"; },
                        [&c](int dir) { c.menu_size = clampi(c.menu_size, 100, 200) + (dir < 0 ? -25 : 25); if (c.menu_size > 200) c.menu_size = 100; if (c.menu_size < 100) c.menu_size = 200; }});
     g_items.push_back({L"Disc wechseln (Neustart)", [&c] {
@@ -411,20 +225,7 @@ void build_items() {
 
 // one line of help per item, shown under the list
 const wchar_t* item_help(const wchar_t* label) {
-    if (player_name_row(label)>=0) return L"Enter/Kreuz: Namen bearbeiten. Tastatur: bis zu 16 Zeichen. Leerer Name = Standard.";
-    if (label) {
-        for (const auto& c : coop_battle_assignment::characters)
-            if (std::wcscmp(label,c.label)==0) return L"Kampfzuweisung nach Charakter-ID. * = im aktuellen Kampfteam. Ist der Spieler getrennt, übernimmt der Gastgeber. Alle Spieler = geteilt.";
-        if (std::wcscmp(label,L"Kampf: Unbekannt")==0) return L"Unbekannte Charaktere bleiben geteilt.";
-    }
     static const wchar_t* const H[][2] = {
-        {L"Zuganzeige", L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration."},
-        {L"Zugvibration", L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration."},
-        {L"Zugvibration Stärke", L"Stärke des kurzen Hinweises: 10 bis 100 Prozent."},
-        {L"Zugvibration Dauer", L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden."},
-        {L"Lokaler Koop (experimentell)", L"Lokaler Koop mit XInput und PlayStation-HID. Charaktere können Spielern im Kampf zugewiesen werden."},
-        {L"Spieleranzahl", L"Reserviert 2 bis 4 Spielerplätze nach Verbindungsreihenfolge. Der erste verbundene reservierte Spieler ist Gastgeber."},
-        {L"Erkundungssteuerung", L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell)."},
         {L"Slot", L"Wähle einen von 10 Plätzen. „Auto“ wird nach jedem Kartenwechsel von selbst beschrieben."},
         {L"Savestate speichern (F5, Back+R1)", L"Speichert genau diese Stelle im gewählten Slot."},
         {L"Savestate laden (F9, Back+L1)", L"Lädt den gewählten Slot. Nicht gespeicherter Fortschritt geht verloren."},
@@ -436,9 +237,7 @@ const wchar_t* item_help(const wchar_t* label) {
         {L"Interne Auflösung (ab Neustart)", L"Wie fein das Bild berechnet wird. „Automatisch“ passt zum Bildschirm; höher kostet Grafikleistung."},
         {L"Bildfilter", L"Pixel: hart. Weich: geglättet. Scharf-weich: glatt, aber knackig."},
         {L"Nachschärfen", L"Macht Kanten und Texturen schärfer. Aus = wie berechnet."},
-        {L"Unschärfe (experimentell)", L"0 % = Unschärfe deaktiviert; 100 % = Original. Zwischenwerte reduzieren die Bildversätze."},
         {L"HD-Texturen", L"Nutzt das HD-Texturpaket im Ordner „textures“, falls vorhanden."},
-        {L"HD Movies", L"Use external MP4 files from the movies folder when available."},
         {L"Scharfe Schrift", L"Glättet die Schrift der Spieltexte bei hoher Auflösung."},
         {L"Kinobalken entfernen (experimentell)", L"Entfernt die schwarzen Balken in Zwischensequenzen und Kämpfen."},
         {L"60 fps (experimentell)", L"Doppelte Bildrate beim Laufen durch die Welt. Zwischensequenzen bleiben bei 30."},
@@ -464,6 +263,7 @@ const wchar_t* item_help(const wchar_t* label) {
         {L"Vibration", L"Rüttelfunktion des Controllers."},
         {L"Tasten-/Controllerbelegung …", L"Öffnet das Fenster für die Tastatur- und Controllerbelegung."},
         {L"Beim Start nach Updates suchen", L"Fragt beim Start GitHub nach einer neuen Version. Über dich wird nichts gesendet."},
+        {L"PS2-Spielstand importieren …", L"Holt deinen Grandia-III-Spielstand (USA) von einer PCSX2-Speicherkarte (.ps2) oder aus einer .psu-/.max-Datei."},
         {L"Größe dieses Menüs", L"Macht dieses Menü größer oder kleiner."},
         {L"Disc wechseln (Neustart)", L"Startet das Spiel mit der anderen Disc neu."},
         {L"Zurück zum Spiel", L"Schließt das Menü (auch Esc, F1 oder Kreis)."},
@@ -627,6 +427,54 @@ void glow_text(HDC dc, const std::wstring& t, RECT r, UINT fmt, COLORREF fg, COL
     DrawTextW(dc, t.c_str(), -1, &r, fmt);
 }
 
+// savestate preview (savestates\slotN.bmp, written by the presenter right after a save), cached by
+// slot and file time
+struct Thumb {
+    int slot = -2;
+    u64 mtime = 0;
+    int w = 0, h = 0;
+    std::vector<u32> px;  // 0xAARRGGBB
+};
+const Thumb& slot_thumb(int slot) {
+    static Thumb t;
+    std::string p = ss::slot_path(slot);
+    p = p.substr(0, p.size() - 4) + ".bmp";
+    WIN32_FILE_ATTRIBUTE_DATA fa{};
+    u64 mt = GetFileAttributesExA(p.c_str(), GetFileExInfoStandard, &fa)
+                 ? ((u64)fa.ftLastWriteTime.dwHighDateTime << 32 | fa.ftLastWriteTime.dwLowDateTime) : 0;
+    if (t.slot == slot && t.mtime == mt) return t;
+    t.slot = slot;
+    t.mtime = mt;
+    t.w = t.h = 0;
+    t.px.clear();
+    if (!mt) return t;
+    FILE* f = fopen(p.c_str(), "rb");
+    if (!f) return t;
+    u8 hdr[54];
+    if (fread(hdr, 1, 54, f) == 54 && hdr[0] == 'B' && hdr[1] == 'M' && hdr[28] == 32) {
+        s32 w, h;
+        u32 off;
+        memcpy(&off, hdr + 10, 4);
+        memcpy(&w, hdr + 18, 4);
+        memcpy(&h, hdr + 22, 4);
+        bool flip = h > 0;
+        h = h < 0 ? -h : h;
+        if (w > 0 && w <= 2048 && h > 0 && h <= 2048) {
+            std::vector<u32> px((size_t)w * h);
+            fseek(f, (long)off, SEEK_SET);
+            if (fread(px.data(), 4, px.size(), f) == px.size()) {
+                t.w = w;
+                t.h = h;
+                t.px.resize(px.size());
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) t.px[(size_t)y * w + x] = px[(size_t)(flip ? h - 1 - y : y) * w + x] | 0xFF000000u;
+            }
+        }
+    }
+    fclose(f);
+    return t;
+}
+
 // GDI rendering of the menu at the requested height (BGRA, straight alpha): a title plaque, a row of
 // tab plaques (one per section), a panel with the items of the shown tab, a panel with help for the
 // selected item, the key hints
@@ -694,20 +542,6 @@ void render_locked() {
         wd[i] = sz.cx + S(34);
         total += wd[i];
     }
-    // Keep every tab visible, including the longer localized Multiplayer label.
-    if (total + S(4) * (int)(names.size() - 1) > W - S(32)) {
-        SelectObject(dc, frow);
-        DeleteObject(ftab);
-        ftab = CreateFontW(-S(19), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, FACE);
-        SelectObject(dc, ftab);
-        total = 0;
-        for (size_t i = 0; i < names.size(); ++i) {
-            SIZE sz{};
-            GetTextExtentPoint32W(dc, names[i].c_str(), (int)names[i].size(), &sz);
-            wd[i] = sz.cx + S(18);
-            total += wd[i];
-        }
-    }
     int tab_gap = names.size() > 1 ? std::max(S(4), std::min(S(14), (W - S(32) - total) / (int)(names.size() - 1))) : 0;
     int tabs_w = total + tab_gap * (int)(names.size() > 0 ? names.size() - 1 : 0);
     int tx = std::max(S(16), (W - tabs_w) / 2), ty0 = S(70), ty1 = S(112);
@@ -735,6 +569,44 @@ void render_locked() {
             float t = (py - y) / (float)S(ROW);
             return mix(0xE6E6E8, 0xB8B8BE, t);
         });
+    }
+    // Savestates tab: preview of the chosen slot under its rows
+    RECT prev_r{0, 0, 0, 0}, cap_r{0, 0, 0, 0};
+    std::wstring prev_caption, prev_missing;
+    if (g_tab == 0 && vis - rows >= 4) {
+        int top = py0 + S(14 + rows * ROW + 10), bottom = py1 - S(14 + 40);
+        int ph = bottom - top, pw = ph * 16 / 9;
+        if (pw > W - S(120)) { pw = W - S(120); ph = pw * 9 / 16; }
+        int px0 = (W - pw) / 2;
+        prev_r = RECT{px0, top, px0 + pw, top + ph};
+        cap_r = RECT{S(40), top + ph + S(4), W - S(40), top + ph + S(40)};
+        int slot = config().state_slot;
+        std::string when;
+        bool exists = ss::slot_exists(slot, &when);
+        const Thumb& th = slot_thumb(slot);
+        prev_caption = L"Slot " + ss::slot_label(slot) + (exists ? L"  ·  " + std::wstring(when.begin(), when.end()) : std::wstring(platform::tr(L"  (leer)")));
+        rr_solid(cv, (float)px0 - 4 * fs, (float)top - 4 * fs, (float)pw + 8 * fs, (float)ph + 8 * fs, 6 * fs, 0x3C3A26, 0.95f);
+        rr_solid(cv, (float)px0 - 2 * fs, (float)top - 2 * fs, (float)pw + 4 * fs, (float)ph + 4 * fs, 5 * fs, 0xB4AE72, 0.95f);
+        if (exists && th.w > 0) {
+            // picture fitted into the box (bilinear), letterboxed on dark ground
+            float k = std::min((float)pw / th.w, (float)ph / th.h);
+            int dw = (int)(th.w * k), dh = (int)(th.h * k), dx = px0 + (pw - dw) / 2, dy = top + (ph - dh) / 2;
+            rr_solid(cv, (float)px0, (float)top, (float)pw, (float)ph, 3 * fs, 0x0C1020, 1.0f);
+            for (int y = 0; y < dh; y++)
+                for (int x = 0; x < dw; x++) {
+                    float sx = (x + 0.5f) / k - 0.5f, sy = (y + 0.5f) / k - 0.5f;
+                    int ix = std::max(0, std::min(th.w - 2, (int)sx)), iy = std::max(0, std::min(th.h - 2, (int)sy));
+                    float fx = std::min(1.0f, std::max(0.0f, sx - ix)), fy = std::min(1.0f, std::max(0.0f, sy - iy));
+                    u32 a = th.px[(size_t)iy * th.w + ix], b = th.px[(size_t)iy * th.w + ix + 1];
+                    u32 c = th.px[(size_t)(iy + 1) * th.w + ix], d = th.px[(size_t)(iy + 1) * th.w + ix + 1];
+                    u32 v = mix(mix(a, b, fx), mix(c, d, fx), fy);
+                    int X = dx + x, Y = dy + y;
+                    if (X >= 0 && X < W && Y >= 0 && Y < H) cv.p[(size_t)Y * W + X] = 0xFF000000u | v;
+                }
+        } else {
+            rr_solid(cv, (float)px0, (float)top, (float)pw, (float)ph, 3 * fs, 0x2A2C3A, 0.9f);
+            prev_missing = exists ? platform::tr(L"Kein Vorschaubild (Savestate von einer älteren Version)") : platform::tr(L"Noch kein Savestate in diesem Slot");
+        }
     }
     panel(cv, (float)S(12), (float)hy0, (float)(W - S(24)), (float)(hy1 - hy0), fs);
     rr_solid(cv, (float)S(60), (float)ky0, (float)(W - S(120)), (float)(ky1 - ky0), (ky1 - ky0) / 2.0f, 0x10121C, 0.62f);
@@ -774,19 +646,18 @@ void render_locked() {
         if (!v.empty()) {
             bool action = v == L"öffnen" || v == L"speichern" || v == L"laden" || v == L"beenden";
             v = platform::tr(v);
-            if (sel && it.change && !action && player_name_row(it.label)<0) v = L"‹  " + v + L"  ›";
+            if (sel && it.change && !action) v = L"‹  " + v + L"  ›";
             RECT vr{W - S(360), y, W - S(52), y + S(ROW)};
             glow_text(dc, v, vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE, sel ? RGB(150, 40, 10) : VALUE, GLOW, S(1.2));
         }
     }
+    if (!prev_caption.empty()) {
+        SelectObject(dc, fhelp);
+        glow_text(dc, prev_caption, cap_r, DT_CENTER | DT_VCENTER | DT_SINGLELINE, NAVY, GLOW, S(1.2));
+        if (!prev_missing.empty()) glow_text(dc, prev_missing, prev_r, DT_CENTER | DT_VCENTER | DT_SINGLELINE, RGB(200, 205, 220), RGB(20, 22, 34), S(1));
+    }
     SelectObject(dc, fhelp);
-    const int diagnostic_slot = diagnostic_index(g_items[g_sel].label);
-    std::wstring help;
-    if (!g_note.empty()) help = platform::tr(g_note);
-    else if (diagnostic_slot >= 0) help = g_diag_help[diagnostic_slot];
-    else if (g_items[g_sel].label && std::wcscmp(g_items[g_sel].label, g_capture_label) == 0)
-        help = L"ON: controller navigation is blocked in F1 so all buttons can be tested. Select a slot with the keyboard. OFF: press Enter on this row or leave the tab.";
-    else help = platform::tr(item_help(g_items[g_sel].label));
+    std::wstring help = g_note.empty() ? platform::tr(item_help(g_items[g_sel].label)) : platform::tr(g_note);
     RECT hr{S(42), hy0 + S(20), W - S(42), hy1 - S(16)};
     glow_text(dc, help, hr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_END_ELLIPSIS, g_note.empty() ? NAVY : RGB(150, 40, 10), GLOW, S(1.2));
     SelectObject(dc, fsmall);
@@ -819,8 +690,6 @@ void move_sel(int d) {
 }
 
 void switch_tab(int d) {
-    g_coop_capture.store(false);
-    g_diag_next = 0.0;
     int n = tab_count();
     if (n <= 0) return;
     int t = ((tab_of(g_sel) + d) % n + n) % n;
@@ -844,12 +713,7 @@ bool overlay_open() { return g_open.load(std::memory_order_acquire); }
 void overlay_set_open(bool on) {
     if (on == g_open.load()) return;
     std::lock_guard<std::mutex> lk(g_mu);
-    g_coop_capture.store(false);
-    g_diag_next = 0.0;
-    g_name_draft.cancel();
     if (on) {
-        g_diag_rows = {};
-        g_diag_help = {};
         build_items();
         if (g_sel <= 0 || g_sel >= (int)g_items.size() || g_items[g_sel].header) g_sel = 1;
         g_disc_confirm = g_quit_confirm = false;
@@ -867,44 +731,9 @@ void overlay_set_open(bool on) {
     g_version++;
 }
 
-// COOP_PLAYER_NAMES_V044: TranslateMessage/WM_CHAR supplies layout-aware Unicode.
-bool overlay_handle_char(wchar_t ch) {
-    if (!overlay_open()) return false;
-    std::lock_guard<std::mutex> lk(g_mu);
-    if (g_name_draft.active() && coop_player_names::allowed(ch)) {
-        g_name_draft.append(ch); ++g_version;
-    }
-    return true; // never send name keystrokes to the game
-}
-
 bool overlay_handle_key(int vk) {
     if (!overlay_open()) return false;
     std::lock_guard<std::mutex> lk(g_mu);
-    // COOP_PLAYER_NAMES_V044: consume menu navigation while editing.
-    if (g_name_draft.active()) {
-        if (vk==VK_RETURN) {
-            set_coop_player_name(g_name_draft.seat,g_name_draft.text);
-            g_name_draft.cancel(); g_note.clear();
-        } else if (vk==VK_ESCAPE || vk==VK_F1) {
-            g_name_draft.cancel(); g_note.clear();
-        } else if (vk==VK_BACK) g_name_draft.backspace();
-        else if (vk==VK_DELETE || (vk=='A' && (GetKeyState(VK_CONTROL)&0x8000))) {
-            g_name_draft.clear();
-        }
-        ++g_version;
-        return true;
-    }
-    if (!g_items.empty() && g_sel>=0 && g_sel<int(g_items.size())) {
-        const int p=player_name_row(g_items[g_sel].label);
-        if (p>=0 && (vk==VK_RETURN || vk==VK_SPACE)) {
-            if (vk==VK_RETURN) {
-                g_name_draft.begin(p,coop_player_name(p));
-                g_note=L"Namen eingeben (max. 16 Zeichen). Enter: speichern. Esc: abbrechen. Entf: löschen.";
-                ++g_version;
-            }
-            return true;
-        }
-    }
     switch (vk) {
     case VK_UP: move_sel(-1); break;
     case VK_DOWN: move_sel(1); break;
@@ -935,64 +764,26 @@ bool overlay_handle_key(int vk) {
 void overlay_poll_controller() {
     static WORD prev = 0;
     static double next_repeat = 0;
-    static unsigned old_mode = 0;
-    static std::array<bool, coop::source_count> previous_chord{};
-    static bool capture_was = false;
-    if (overlay_open() && g_coop_capture.load()) {
-        capture_was = true;
-        return; // diagnostics still poll raw states; keyboard remains available
-    }
-    const unsigned mode = coop_mode();
-    const bool shared = coop_enabled(mode);
-    const bool mode_changed = old_mode != 0 && mode != old_mode;
-    if (mode != old_mode) { previous_chord.fill(false); old_mode = mode; }
-    auto menu_buttons = [](const XINPUT_GAMEPAD& p) -> WORD {
-        WORD b = p.wButtons;
-        if (p.sThumbLY > 16000) b |= XINPUT_GAMEPAD_DPAD_UP;
-        if (p.sThumbLY < -16000) b |= XINPUT_GAMEPAD_DPAD_DOWN;
-        if (p.sThumbLX < -16000) b |= XINPUT_GAMEPAD_DPAD_LEFT;
-        if (p.sThumbLX > 16000) b |= XINPUT_GAMEPAD_DPAD_RIGHT;
-        return b;
-    };
-    WORD b = 0;
-    bool physical_combo = false;
-    if (shared) {
-        XINPUT_STATE raw[coop::source_count]{};
-        bool present[coop::source_count]{};
-        int assigned[coop::max_players]{};
-        coop_snapshot(raw, present, assigned);
-        // Track the chord by physical source, not by a possibly changing player index.
-        for (int id = 0; id < coop::source_count; ++id) {
-            bool selected = false;
-            for (int p = 0; p < coop_players(mode); ++p) if (assigned[p] == id) selected = true;
-            const bool chord = selected && present[id] && coop::overlay_chord({true, raw[id].Gamepad.wButtons});
-            physical_combo |= chord && !previous_chord[id];
-            previous_chord[id] = chord;
-            if (selected && present[id]) b |= menu_buttons(raw[id].Gamepad);
-        }
-        b = coop::clean_directions(b);
-    } else {
-        XINPUT_STATE xs{};
-        if (!pad_state(&xs)) { prev = 0; return; }
-        b = menu_buttons(xs.Gamepad);
-    }
-    // A held confirm button must not toggle the new mode back on the next poll.
-    if (mode_changed || capture_was) { capture_was = false; prev = b; next_repeat = host_time_sec() + 0.35; return; }
+    XINPUT_STATE xs;
+    if (!pad_state(&xs)) { prev = 0; return; }
+    WORD b = xs.Gamepad.wButtons;
+    if (xs.Gamepad.sThumbLY > 16000) b |= XINPUT_GAMEPAD_DPAD_UP;
+    if (xs.Gamepad.sThumbLY < -16000) b |= XINPUT_GAMEPAD_DPAD_DOWN;
+    if (xs.Gamepad.sThumbLX < -16000) b |= XINPUT_GAMEPAD_DPAD_LEFT;
+    if (xs.Gamepad.sThumbLX > 16000) b |= XINPUT_GAMEPAD_DPAD_RIGHT;
     WORD fresh = b & ~prev;
     double t = host_time_sec();
     const WORD dirs = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT;
     if (fresh & dirs) next_repeat = t + 0.35;
     else if ((b & dirs) && t >= next_repeat) { fresh |= b & dirs; next_repeat = t + 0.09; }
     prev = b;
-    bool combo = shared ? physical_combo :
-                 (((b & XINPUT_GAMEPAD_BACK) && (b & XINPUT_GAMEPAD_START) && (fresh & (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START))) ||
-                  (fresh & PAD_GUIDE));  // PS button
+    bool combo = ((b & XINPUT_GAMEPAD_BACK) && (b & XINPUT_GAMEPAD_START) && (fresh & (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START))) ||
+                 (fresh & PAD_GUIDE);  // PS button
     if (!overlay_open()) {
         if (combo) overlay_set_open(true);
         return;
     }
-    if (combo) { overlay_set_open(false); return; }
-    if (fresh & XINPUT_GAMEPAD_B) { overlay_handle_key(VK_ESCAPE); return; }
+    if (combo || (fresh & XINPUT_GAMEPAD_B)) { overlay_set_open(false); return; }
     if (fresh & XINPUT_GAMEPAD_DPAD_UP) overlay_handle_key(VK_UP);
     if (fresh & XINPUT_GAMEPAD_DPAD_DOWN) overlay_handle_key(VK_DOWN);
     if (fresh & XINPUT_GAMEPAD_DPAD_LEFT) overlay_handle_key(VK_LEFT);
@@ -1186,75 +977,6 @@ bool fps_pixels(int target_h, int fps, std::vector<u32>& out, int& w, int& h, u6
     return true;
 }
 
-
-// COOP_TURN_INDICATOR_V042: render a cached small BGRA plaque. Called only
-// from the presenter (same thread as fps_pixels); no game input or HID calls.
-bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
-                      std::vector<u32>& out, int& w, int& h, u64& version) {
-    if (!tag || selected < -2 || selected > 3 || target_h < 1) return false;
-    static int for_h=0, for_player=-3, bw=0, bh=0;
-    static unsigned for_tag=0;
-    static bool for_fallback=false;
-    static u64 cached_version=0;
-    static std::vector<u32> px;
-    static unsigned for_names=0;
-    const unsigned names_revision=coop_player_name_revision();
-    if (target_h!=for_h || tag!=for_tag || selected!=for_player || fallback!=for_fallback || names_revision!=for_names || px.empty()) {
-        const double s=std::min(5.0,ui_scale(target_h,860.0));
-        const int W=std::max(1,int(250*s)), H=std::max(1,int(62*s));
-        BITMAPINFO bi{};
-        bi.bmiHeader.biSize=sizeof(bi.bmiHeader);
-        bi.bmiHeader.biWidth=W; bi.bmiHeader.biHeight=-H;
-        bi.bmiHeader.biPlanes=1; bi.bmiHeader.biBitCount=32;
-        bi.bmiHeader.biCompression=BI_RGB;
-        HDC dc=CreateCompatibleDC(nullptr);
-        if (!dc) return false;
-        void* bits=nullptr;
-        HBITMAP bm=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&bits,nullptr,0);
-        if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(dc); return false; }
-        HGDIOBJ oldbm=SelectObject(dc,bm);
-        if (!oldbm || oldbm==HGDI_ERROR) { DeleteObject(bm); DeleteDC(dc); return false; }
-        HFONT f1=CreateFontW(-std::max(1,int(23*s)),0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
-        HFONT f2=CreateFontW(-std::max(1,int(18*s)),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
-        static const COLORREF colors[]={RGB(115,183,255),RGB(112,229,166),RGB(255,201,101),RGB(207,163,255)};
-        const COLORREF accent=selected>=0?colors[selected]:RGB(217,222,235);
-        RECT all{0,0,W,H};
-        HBRUSH bg=CreateSolidBrush(RGB(18,22,34));
-        HBRUSH bar=CreateSolidBrush(accent);
-        if (!bg || !bar || !f1 || !f2) {
-            if (bg) DeleteObject(bg); if (bar) DeleteObject(bar);
-            if (f1) DeleteObject(f1); if (f2) DeleteObject(f2);
-            SelectObject(dc,oldbm); DeleteObject(bm); DeleteDC(dc); return false;
-        }
-        FillRect(dc,&all,bg); DeleteObject(bg);
-        RECT stripe{0,0,std::max(2,int(5*s)),H};
-        FillRect(dc,&stripe,bar); DeleteObject(bar);
-        SetBkMode(dc,TRANSPARENT);
-        HGDIOBJ oldfont=SelectObject(dc,f1);
-        SetTextColor(dc,accent);
-        std::wstring line=selected>=0?coop_player_label(selected):std::wstring(tr(selected==-1?L"Alle Spieler":L"Tastatur"));
-        if (fallback) { line+=L" ("; line+=tr(L"Gastgeber"); line+=L")"; }
-        RECT r1{int(14*s),int(3*s),W-int(8*s),int(33*s)};
-        DrawTextW(dc,line.c_str(),-1,&r1,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
-        SelectObject(dc,f2); SetTextColor(dc,RGB(233,236,243));
-        const auto* name=coop_turn_indicator::name(tag);
-        std::wstring character=name?name:tr(L"Unbekannter Charakter");
-        RECT r2{int(14*s),int(33*s),W-int(8*s),H-int(3*s)};
-        DrawTextW(dc,character.c_str(),-1,&r2,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
-        GdiFlush();
-        px.resize(size_t(W)*H);
-        const auto* src=static_cast<const u32*>(bits);
-        for (size_t i=0;i<px.size();++i) px[i]=(src[i]&0xFFFFFFu)|0xE8000000u;
-        if (oldfont && oldfont!=HGDI_ERROR) SelectObject(dc,oldfont);
-        SelectObject(dc,oldbm); DeleteObject(bm); DeleteDC(dc); DeleteObject(f1); DeleteObject(f2);
-        bw=W; bh=H; for_h=target_h; for_tag=tag; for_player=selected; for_fallback=fallback; for_names=names_revision;
-        ++cached_version;
-    }
-    if (version!=cached_version || out.size()!=px.size()) out=px;
-    w=bw; h=bh; version=cached_version;
-    return true;
-}
-
 void overlay_set_target_w(int w) { g_target_w = w; }
 
 bool overlay_pixels(int target_h, std::vector<u32>& out, int& w, int& h, u64& version) {
@@ -1263,7 +985,6 @@ bool overlay_pixels(int target_h, std::vector<u32>& out, int& w, int& h, u64& ve
         return notice_active() && notice_banner(target_h, out, w, h, version);
     }
     std::lock_guard<std::mutex> lk(g_mu);
-    refresh_coop_diagnostics_locked();
     static int drawn_w = 0;
     if (target_h != g_target_h || g_drawn != g_version || g_target_w != drawn_w) {
         g_target_h = target_h;

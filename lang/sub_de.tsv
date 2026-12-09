@@ -7,7 +7,6 @@
 54	5.88	7.26	Hm?
 54	9.98	11.40	Hmpf!
 54	20.70	23.29	Aaargh! Da ist er schon wieder!
-55	13.60	17.05	Hey, hey, hey! Was zum Teufel machst du da?
 55	18.10	20.42	Was? Aus dem Weg!
 5a	11.16	14.88	Meister Kornell! Wir finden die Kommunikatorin nirgends!
 5a	15.09	19.09	Ein Mädchen allein im Wald kommt nicht weit. Nicht zu Fuß.
@@ -39,7 +38,7 @@
 5c	50.90	52.94	Ugh...! Aaargh...!!
 5c	55.34	58.16	Ihr haltet euch wohl für besonders schlau, was?!
 5c	59.10	61.70	Euch zwei hab ich noch nie gesehen.
-5c	61.72	65.25	Wir holen uns diese Kommunikatorin, koste es, was es wolle!
+5c	64.14	66.59	Wir holen uns diese Kommunikatorin, koste es, was es wolle!
 5c	66.64	68.32	Pass auf, Yuki!
 5c	68.37	69.79	Okay!
 62	4.78	6.47	Hier sind sie, Miranda.
@@ -186,9 +185,6 @@
 6f	45.62	47.65	...nehme ich es selbst in die Hand...
 6f	47.70	50.47	...mein Leben!
 6f	51.71	53.05	Ah!
-6f	53.90	57.20	Vielleicht war das schon immer der Sinn meines Lebens.
-6f	58.38	60.60	Und wenn das wirklich so ist, dann...
-6f	60.64	63.50	Ich kann nicht vor meinem Schicksal davonlaufen.
 6f	65.81	68.18	Er wird gewinnen. Ich weiß es.
 6f	69.35	70.95	Alfina...
 6f	71.65	74.96	Ich vertraue ihm. Ich glaube an seine Stärke.
@@ -223,7 +219,7 @@
 70	114.45	116.59	Wow... Einzigartig.
 70	117.92	121.73	Und bis ich überall gewesen bin... bleibt sie unvollständig.
 70	122.48	125.48	Mein größter Traum ist es, diese Karte fertigzustellen!
-70	130.32	137.60	Aber es gibt ein kleines Problem. Ohne ein Schiff, um die Welt zu bereisen, wird das unmöglich sein.
+70	130.32	135.29	Aber es gibt da ein kleines Problem.
 70	138.38	143.25	Wenn meine Karte also nie fertig wird, kann ich meinen Traum... auch gleich aufgeben.
 70	145.48	148.27	Jaja, schon gut. Du brichst mir das Herz.
 70	148.32	152.32	Das ist keine Entschuldigung dafür, uns reinzulegen. Ohne dich säßen wir nicht in diesem Schlamassel.
@@ -254,7 +250,7 @@
 71	17.08	19.85	Ich gebe euch allen mein Wort als Seemann!
 71	20.14	24.14	Hier und jetzt setze ich an diesem Tisch mein kostbares Junggesellendasein!
 71	24.31	26.05	Hä...?!
-71	27.32	34.20	Der Einsatz ist hoch, und wenn ich verliere, verspreche ich, Bianca zu heiraten.
+71	29.82	31.70	Wenn ich verliere...
 71	34.84	38.03	Neiiin...!
 71	38.08	39.89	Was...?! Sie heiraten?!
 71	39.94	40.44	Wa-?
@@ -328,14 +324,12 @@
 7a	79.98	82.09	Ich bin hier.
 7a	87.22	91.41	Deine Hand... ist so warm...
 7a	92.45	94.33	Lass uns gehen. Nach Hause.
-7b	10.30	11.92	Hör mal, da drüben ist jemand.
-7b	11.94	12.85	Alles klar.
 7b	42.74	44.48	Wer ist da?
 7b	44.74	48.17	Ähm, was-- was machst du hier?
 7b	51.47	54.11	Die Bande. Ich muss sie durchtrennen.
 7b	57.34	59.76	Die Bande zwischen unseren Welten.
 7b	59.81	63.26	Diese Welt muss aus dem Gedächtnis eurer Welt gelöscht werden.
-7b	65.54	68.69	Das Versreich muss vergessen werden.
+7b	65.54	68.69	Diese Welt muss aus dem Gedächtnis eurer Welt gelöscht werden.
 7b	68.74	70.70	Das Versreich?!
 7b	74.61	76.35	Geht jetzt nach Hause.
 7b	76.64	78.15	Vergesst.
@@ -362,7 +356,6 @@
 7c	79.56	81.83	Ich bin froh, dass dir nichts passiert ist.
 7c	83.90	85.77	Äh-- danke.
 7d	1.96	4.28	Eine tote, leblose Welt...
-7d	5.04	7.60	Dieser Ort war wirklich seltsam, nicht wahr?
 7d	9.19	11.16	Sie war wunderschön.
 7d	12.03	14.44	Und doch irgendwie so leer.
 7d	17.79	20.16	Yuki, ich möchte dir danken.
@@ -375,13 +368,6 @@
 7d	48.19	51.19	Als flösse kein Blut durch sie.
 7d	53.36	56.23	Und... ihre Augen waren so traurig.
 7d	56.49	59.53	Ich werde es nie vergessen. Ich glaube--
-7d	60.00	67.46	Ich wünschte, ich könnte etwas tun, um sie zu wärmen, aber...
-7d	67.48	68.60	Aber was?
-7d	68.70	70.50	Warum ist sie dort geblieben?
-7d	71.14	74.00	Warum ist sie nicht mit uns gekommen, als sie die Gelegenheit dazu hatte?
-7d	74.18	77.44	Ich möchte ihr so gern helfen, aber ich weiß einfach nicht, wie.
-7d	77.46	79.10	Was kann ich tun?
-7d	79.74	80.90	Alfina...
 7d	92.46	94.11	Lass uns fliegen.
 7d	94.39	95.09	Was?
 7d	95.14	99.41	Du musst dir keine Sorgen mehr machen. Wir finden die Antwort.
@@ -461,7 +447,6 @@
 83	1.04	3.34	Eine Lem-Frucht, was? Ha!
 83	4.51	7.82	Der kleine Drachenreiter hat dir also geholfen, was?
 83	8.01	9.52	Ähhh...
-83	9.54	15.20	Früher habe ich jedem, der mir eine Lem-Frucht brachte, ein maßgefertigtes Schmidt-Flugzeug gebaut.
 83	15.24	17.61	Was?! Dann... heißt das--?
 83	17.87	24.74	Aber... seit Jahren hat mir niemand eine echte Lem-Frucht gebracht. Schon gar kein grüner Junge wie du.
 83	25.61	28.45	Hä...?! Soll das heißen, es gibt gefälschte Lem-Früchte?!
@@ -474,34 +459,26 @@
 84	5.42	6.47	Gib her.
 84	7.64	9.54	Hä? Oh! Hier!
 84	9.59	11.02	Hmpf.
-84	22.75	26.75	Sag mal, Kleiner, diese Pläne von dir...
 84	27.02	29.21	Die sind ganz interessant.
 84	29.26	30.91	W-- wirklich?!
 84	30.96	33.06	Ja. Aber das ist auch alles.
-84	33.80	36.15	Wenn du es so baust, wird es abstürzen.
-84	36.18	37.86	Der Rumpf ist nicht stabil genug.
 84	37.89	39.86	Nicht schon wieder...
 84	40.86	42.37	Hör zu.
 84	44.52	47.96	Neunzehn Abstürze, hm? Warum hast du noch nicht aufgegeben?
 84	50.56	52.57	Es gibt keinen Grund.
 84	53.06	55.92	Ich liebe das Fliegen einfach so sehr.
-84	56.20	58.65	Weil ich frei sein muss.
 84	62.18	64.31	Ahhh... Da ist es ja.
 84	65.19	68.82	Oh, wow, ist das-- ist das das Emblem der Schmidt-Flugzeuge?!
 84	77.59	80.84	Das ist der einzige Rumpf, den ich habe, der fast startklar ist.
 84	80.89	84.88	Ich richte ihn dir her, Kleiner. Du kannst ihn morgen abholen.
 84	88.12	89.77	Jawohl!
-84	93.89	95.40	Danke, Schmidt!
-84	95.42	98.04	Ich werde gut auf sie aufpassen, versprochen!
+84	93.89	96.92	Danke, Schmidt!
 84	98.09	100.28	Glückwunsch, Yuki!
 84	100.46	102.69	Wir haben ein Flugzeug, Alfina!
-85	17.35	19.90	Verabschiedest du dich vom Meer, Yuki?
 85	20.60	21.98	Hä?
+85	22.46	22.98	Dann weiß... Miranda es wohl auch, oder?
 85	23.03	27.26	Stell dich nicht dumm. Du gehst nach Arcriff. Mit Alfina, stimmt's?
-85	29.16	32.50	Dann weiß... Miranda es wohl auch, oder?
 85	32.63	34.01	Jep.
-85	36.46	37.95	Hör mal, es tut mir leid.
-85	38.16	41.80	Ich wollte es euch beiden schon früher sagen, aber ich hatte keine Gelegenheit dazu.
 85	42.20	45.02	He. Mach dir keine Sorgen. Ach. Keine Sorge...
 85	45.26	48.08	Ich will nur eins wissen.
 85	51.13	54.35	Jetzt, wo du endlich deine Flügel hast...
@@ -517,9 +494,8 @@
 85	95.93	99.11	Ist schon gut. Nein, ich halte dich nicht auf.
 85	99.60	101.02	Wa-?
 85	102.00	105.49	Gestern Abend... hatten Alonso und ich ein langes Gespräch. Alonso.
-85	106.16	109.07	Wir haben beschlossen, nicht nach Arcriff zu gehen.
+85	106.16	109.07	Du gehst also zurück ins Dorf Anfog?
 85	109.93	112.79	Du gehst also zurück ins Dorf Anfog?
-85	113.82	114.95	Mm-mm.
 85	115.30	117.67	Ich hab darüber nachgedacht, aber...
 85	119.66	122.89	Ich glaube, dieses eine Mal sollte ich an mein eigenes Glück denken.
 85	124.78	129.05	Das hast du mir klargemacht. Danke.
@@ -533,8 +509,6 @@
 86	49.68	52.06	Er hat einen klugen Kopf. Er schafft das.
 86	52.11	54.54	Hä? Oh...
 86	55.44	59.31	Wenn es ums Fliegen geht, Madame... lüge ich nie, das versichere ich Ihnen.
-8a	12.00	16.70	Hmm? Wer ist da? Um diese Uhrzeit...
-8a	17.42	20.60	Al-Alfina!
 8a	21.86	23.15	Ich konnte nicht schlafen.
 8a	23.20	25.17	Aber!
 8a	26.10	28.07	Komm einfach rein!
@@ -542,20 +516,14 @@
 8a	35.60	36.98	Hä?
 8a	37.17	41.60	Weißt du... hier habe ich geschlafen, als ich noch ein kleines Mädchen war.
 8a	43.80	47.44	Echt? Das war also dein Zimmer? Wow.
-8a	50.00	56.00	Hmm... Als ich ein Kind war, kam mir dieses Zimmer riesig vor.
-8a	56.02	59.45	Ich hatte das Gefühl, ganz allein auf der Welt zu sein.
-8a	60.00	62.00	Du warst ganz allein?
-8a	62.02	63.15	Mm-mm.
-8a	63.84	65.00	Hmm?
 8a	70.54	72.23	Da ist es!
 8a	72.50	73.85	Komm und sieh!
 8a	73.90	75.28	Hä?
-8a	78.27	83.80	Siehst du? Das bin ich. Zumindest soll ich das sein.
+8a	78.27	79.65	Siehst du?
 8a	85.54	87.89	Hast du das gezeichnet?
 8a	87.94	89.62	Mm-hm... Hehe.
 8a	89.67	92.67	Und die Person neben dir... ist das...
 8a	93.40	96.24	Ja. Mein Bruder Emelious.
-8a	104.00	106.50	Das war vor zwölf Jahren.
 8a	106.97	109.65	Von hier aus habe ich die Zeremonie verfolgt.
 8b	1.82	3.73	Hier entlang, mein Herr.
 8b	18.98	20.59	Alfina...
@@ -674,8 +642,6 @@
 96	21.42	29.09	Unsere Kommunikatorin ist vor vielen Jahren verschwunden. Seitdem hat Drak mit keinem von uns ein Wort gesprochen.
 96	30.76	40.46	Wir können ihn nur noch beschützen. Das ist unsere Pflicht, und wir halten unseren Eid! Also verschwindet, alle miteinander!
 96	42.49	46.25	Aber Alfina... ist eine Kommunikatorin! Und wir brauchen eure Hilfe!!
-96	48.00	52.60	Ich flehe Euch an! Ihr müsst mich zu Drak lassen!
-96	53.00	57.05	Ich weiß, dass er mit mir sprechen wird!
 96	57.09	65.09	Ulf ist nichts als ein Verräter! Er hat seinem Volk den Rücken gekehrt! Warum sollten wir also seinen Freunden glauben?
 96	67.06	74.62	Was ist los mit euch? Ihr seid alle so stur!! Na schön! Dann trete ich eben die Tür ein!
 96	77.76	79.86	Tut ihnen nichts.
@@ -686,13 +652,12 @@
 97	3.80	6.13	D-Das ist Drak...?
 97	18.12	22.53	Oh großer Drak! Es ist mir eine Ehre, Euch zu begegnen.
 97	25.45	30.45	Ich habe erfahren, dass Emelious Arcriff zerstört hat.
-97	31.45	39.95	Ich hätte nie geglaubt, dass jemand die gewaltige Macht von Xorn beherrschen könnte.
+97	31.45	39.95	Ich hätte nie geglaubt, dass jemand dazu imstande wäre...
 97	40.22	42.41	Die Macht von Xorn...?!
 97	42.88	46.42	Sagt mir... was wird mein Bruder mit dieser Macht tun?!
 97	48.62	62.45	All deine Fragen werden sich... mit der Zeit beantworten. Alfina... Als Kommunikatorin wirst du wachsen... und die Zeit verstehen lernen.
 97	65.78	76.45	Aber du bist noch so jung... Vertraue vorerst... auf Ebbe und Flut der Zeit.
 97	79.15	81.25	Den Strom... der Zeit?
-97	86.90	88.10	Ich glaube daran!
 97	110.45	123.45	Dieses Juwel enthält meine ganze Kraft. Solange du es bei dir trägst... sollte es dich vor der Macht von Xorn schützen.
 97	125.92	126.42	Ah...
 97	125.92	126.42	Ah...
@@ -920,7 +885,7 @@ b1	52.04	57.15	Meine Kinder. Ihr dürft die Augen nicht vor der Wahrheit verschl
 b1	58.08	59.68	Seiba...!
 b1	63.66	66.53	Verdammt sollst du sein, Emelious!
 b1	68.38	74.58	Endlich treffen wir uns. Der letzte... der Wächter!!
-b1	79.41	83.25	Alfina, du bist eine Kommunikatorin, aber du bist auch ein Mensch.
+b1	79.41	83.25	Alfina. Du bist eine Kommunikatorin, ich ein Mensch.
 b2	0.80	1.30	Xorn und ich... werden eins!
 b2	1.32	5.35	Xorn und ich... werden eins!
 b2	9.23	10.75	Bald...
@@ -992,30 +957,17 @@ c0	13.25	20.03	Wir können fliegen!
 c0	20.08	22.25	Yuki... du hast es geschafft!
 c3	12.33	15.42	Die Kommunikatorin überbringt die Worte des Wächters.
 c3	15.86	19.86	Wir überbringen der Welt die Führung und Weisheit der Wächter.
-c3	21.94	24.58	Ich hatte vollstes Vertrauen in meinen Bruder.
 c3	24.60	26.07	Jetzt...
-c3	26.09	29.45	Ich glaube, er war dazu bestimmt, ein Kommunikator zu werden.
 c3	31.60	33.61	Aber das war damals.
 c3	36.26	38.77	Das ist wohl mein Schicksal.
 c3	41.56	43.84	Das stimmt nicht, Alfina.
-c3	44.63	45.15	Hä?
-c3	45.17	48.65	Du hast den Weg gewählt, den du im Leben gehen willst.
-c3	50.00	51.60	Yuki...
-c3	51.62	55.55	Wir haben uns beide entschieden, hierherzukommen. Es war unsere Entscheidung.
-c3	60.00	65.80	Deine Hände sind so schön warm.
-c3	70.00	72.70	Ich hoffe, morgen scheint die Sonne.
+c3	44.63	45.96	Hä?
 c3	73.90	75.28	Ja.
 c5	12.18	14.16	Ulf! Was machst DU denn hier?
 c5	14.21	15.90	He, Yuki!!
 c5	17.01	21.08	Was für eine Überraschung! Komm her, du!
 c6	7.33	8.89	Alfina?!
 c6	12.24	15.84	Warum?! Warum will er nicht mit mir verbunden sein?!
-c6	15.86	18.95	Warum sollte er sich so wehtun wollen?
-c6	19.10	21.10	Warum hat er so gelacht?
-c6	21.14	22.80	Reiß dich zusammen, Alfina!
-c6	25.76	28.25	Die Wächter sind jetzt alle tot.
-c6	31.00	35.80	Ich bin die Einzige, die meinen Bruder retten kann.
-c6	38.94	40.90	Ich muss einfach...
 c6	41.36	42.08	Ich muss gehen...!
 c6	42.13	43.92	Warte, Alfina!
 c6	46.67	54.47	Ich kann mir nicht vorstellen, was Emelious... durchmacht. Aber... ich kann dir helfen! Lass mich!!
@@ -1025,12 +977,9 @@ c6	85.04	90.24	Yuki! Irgendwo lebt... noch ein Wächter!!
 c6	91.23	92.61	Ja!
 c7	5.98	13.61	Ohhh... Rotts ist weg. Er ist schon gegangen... Mist.
 c8	7.70	11.53	Mann, ich wünschte, ich hätte auch Flügel...
-c8	14.36	15.85	Na ja, ich hatte mal welche.
-c8	15.88	18.00	Ein Freund und ich haben unser eigenes Flugzeug gebaut.
 c8	18.09	22.09	Ich wollte damit zum Festland fliegen, aber es hat nicht geklappt.
 c8	23.16	24.94	Das Festland...
 c8	25.06	31.89	Ich hab ihm etwas versprochen. Ich hab ihm gesagt, dass unser Traum wahr wird. Dass ich der beste Pilot der Welt werde.
-c8	34.52	38.20	Sag mal, was bedeutet es, der Beste der Welt zu sein?
 c8	38.23	39.61	Hä?
 c8	39.89	43.89	Woran merkst du, dass du es geschafft hast? Wer entscheidet, dass du der Beste bist?
 c8	45.59	47.29	N-- na ja...
@@ -1056,10 +1005,6 @@ cf	12.23	15.64	Was meinst du? Sind sie nicht ein süßes Paar?
 cf	15.70	17.30	Hmmmmm...
 cf	18.10	20.98	Komm, Alfina. Wir sollten los.
 cf	21.80	23.45	Oh. Okay.
-d2	3.65	5.90	Das kommt hierhin.
-d2	11.40	12.85	Entschuldigung.
-d2	13.64	16.40	Kann ich irgendwie helfen?
-d2	16.74	19.65	Oh, geht es dir besser?
 d2	20.86	23.63	Ja. Ich möchte gern helfen.
 d2	24.88	29.51	Prima. Dann spannen wir dich mal ein. Mal sehen...
 d4	15.84	17.45	Da...!
