@@ -23,3 +23,11 @@ __pycache__/
 *.pyc
 build*.ninja
 .ninja_*
+# local translation work files: the original English text is not part of the repository
+# (tools/export_english.py makes the en_*.tsv from your own disc; the RU table stays with its translators)
+lang/en.tsv
+lang/en_btl.tsv
+lang/en_radio.tsv
+lang/en_sys.tsv
+lang/en_reference.tsv
+lang/ru_translation.tsv

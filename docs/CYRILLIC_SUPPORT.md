@@ -119,11 +119,13 @@ metrics and tests in agreement; do not edit generated bitmaps by hand.
 Use `{br}` inside this table for line breaks and preserve raw `{hex}` commands.
 Empty Russian cells fall back to each destination's own English original.
 
-The accompanying `en.tsv`, `en_sys.tsv`, `en_btl.tsv`, `en_radio.tsv` and
-`en_reference.tsv` are lossless reference exports used by the maintenance tools.
-`sub_en.tsv` is already provided by upstream. They preserve original keys and do
-not change the built-in English game text. `tools/export_english.py` can recreate
-the references from an extracted USA disc.
+The table and the English references `en.tsv`, `en_sys.tsv`, `en_btl.tsv`,
+`en_radio.tsv` and `en_reference.tsv` are local work files and are not part of
+the repository, because they contain the original English game text (everyone
+brings their own disc). `tools/export_english.py` recreates the references from
+an extracted USA disc; the translators keep the table. The runtime files
+`ru.tsv`, `ru_sys.tsv`, `ru_btl.tsv`, `ru_radio.tsv` and `sub_ru.tsv` are in the
+repository.
 
 Validate without writing any output:
 
