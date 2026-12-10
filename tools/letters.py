@@ -2,6 +2,8 @@
 # Glyphs 0x98.. in this order; font code / script byte = glyph + 0x20 (0xB8..0xD1).
 import os
 
+G3_LANG = os.environ.get('G3_LANG', 'de')
+
 EXTRA = 'äöüÄÖÜß' + 'àâçéèêëîïôùûÀÇÉÈÊÔÂ'
 # base letter for width measuring
 BASE = dict(zip(EXTRA, 'aouAOUB' + 'aaceeeeiiouuACEEEOA'))
@@ -12,9 +14,8 @@ BASE = dict(zip(EXTRA, 'aouAOUB' + 'aaceeeeiiouuACEEEOA'))
 EXTRA_ES = 'áóüÁÓÜñíúÑéÍÚ¡¿' + 'ïôùûÀÇÉÈÊÔÂ'
 BASE_ES = dict(zip(EXTRA_ES, 'aouAOUniuNeIU!?' + 'iouuACEEEOA'))
 
-# The tools build for German/French unless G3_LANG=es is set (set G3_LANG=es before make_lang.py,
-# make_sys.py, make_radio.py and btl_text.py for Spanish files).
-if os.environ.get('G3_LANG') == 'es':
+# The tools build for German/French unless G3_LANG=es or G3_LANG=ru is set for language files.
+if G3_LANG == 'es':
     EXTRA, BASE = EXTRA_ES, BASE_ES
 CODE = {ch: 0xB8 + i for i, ch in enumerate(EXTRA)}
 

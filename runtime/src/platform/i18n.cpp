@@ -310,6 +310,7 @@ std::wstring language_name(const std::string& code) {
     if (code == "de") return L"Deutsch";
     if (code == "fr") return L"Français";
     if (code == "es") return L"Español";
+    if (code == "ru") return L"Русский";
     if (code == "it") return L"Italiano";
     return std::wstring(code.begin(), code.end());
 }

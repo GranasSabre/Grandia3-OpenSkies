@@ -1,0 +1,3 @@
+# Trailing spaces and empty tab-separated cells are translation data, including
+# exact English references and fixed-size in-game replacement strings.
+lang/*.tsv whitespace=-blank-at-eol

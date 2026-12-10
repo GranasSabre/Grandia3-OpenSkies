@@ -59,6 +59,11 @@ Everything about keys, settings and options: [docs/README.txt](docs/README.txt)
   movies play with the original Japanese voices, while text and subtitles stay in your language
 - Separate volume for music, voices, effects and movies
 
+Russian game text, subtitles and UI textures are included as well.
+Choose **Русский** in the F1 language setting and restart the game. Details on
+Cyrillic fonts, translation editing and validation are in
+[docs/CYRILLIC_SUPPORT.md](docs/CYRILLIC_SUPPORT.md).
+
 **Controls**
 - Xbox and other XInput controllers, and the DualShock 4 and DualSense (USB or Bluetooth) directly,
   with rumble - Steam Input and DS4Windows keep working too

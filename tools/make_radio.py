@@ -9,7 +9,9 @@ from make_sys import width
 from make_lang import font_widths
 
 BSN = chr(92) + 'n'
-from letters import CODE as DE, normalize
+from letters import CODE as DE, G3_LANG, normalize
+from ru_encoding import ALPHABET as RUSSIAN, pair_bytes
+from ru_font_metrics import METRICS
 
 
 def encode(s):
@@ -22,6 +24,7 @@ def encode(s):
             out += bytes.fromhex(s[i + 1:e]); i = e + 1; continue
         c = s[i]
         if c == ' ': out.append(0x80)
+        elif G3_LANG == 'ru' and c in RUSSIAN: out += pair_bytes(c)
         elif c in DE: out.append(DE[c])
         elif c in '„“”': out.append(ord('"'))
         elif c in '–—': out.append(ord('-'))
@@ -41,7 +44,7 @@ def main():
             continue
         n, t = ln.rstrip('\n').split('\t', 1)
         tr[int(n)] = t
-    space = wt[(0x20 - 0x20) * 2 + 1] + 1
+    space = METRICS[' '][2] + 1 if G3_LANG == 'ru' else wt[1] + 1
     maxw = max(width(l, wt) for r in rows for l in r[4].split(BSN))
     first = {}
     for r in rows:
