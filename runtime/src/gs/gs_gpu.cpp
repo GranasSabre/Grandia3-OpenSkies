@@ -1952,9 +1952,9 @@ struct CursorAnimationTrack {
 static CursorAnimationTrack cursor_animation_tracks[3];
 static int match_animated_cursor(const DrawState& ds, int prim, const Vertex* v, int& x, int& y) {
     if (prim != 3 || !ds.tme || ds.fst || ds.tw != 7 || ds.th != 7 || ds.tpsm != 19 || ds.csa != 0 ||
-        !ds.abe || !ds.zte || ds.ztst != 1 || (ds.fbw != 8 && ds.tbp != 0x2e80) ||
+        !ds.abe || !ds.zte || ds.ztst != 1 || (ds.fbw != 8 && ds.tbp != 0x2e80 && ds.tbp != 0x2ec0) ||
         (ds.fbp != g_display_fbp[0] && ds.fbp != g_display_fbp[1])) return -1;
-    int id = ds.tbp == 0x3c80 ? 0 : ds.tbp == 0x3aa0 ? 1 : ds.tbp == 0x2e80 ? 2 : -1;
+    int id = ds.tbp == 0x3c80 ? 0 : ds.tbp == 0x3aa0 ? 1 : (ds.tbp == 0x2e80 || ds.tbp == 0x2ec0) ? 2 : -1;
     if (id < 0) return -1;
     bool shadow = v[0].r == 0 && v[0].g == 0 && v[0].b == 0 && v[0].a == 64;
     bool face = v[0].r == 128 && v[0].g == 128 && v[0].b == 128 && v[0].a == 128;
