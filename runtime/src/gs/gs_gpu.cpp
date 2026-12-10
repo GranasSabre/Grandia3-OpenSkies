@@ -1867,6 +1867,7 @@ static inline GV mkv(const DrawState& ds, const Vertex& v, const Vertex& flat) {
 static u64 st_hud = 0;
 // GS-thread state, reset at each presented frame.
 static constexpr int kMenuTransitionHud = 3;
+static constexpr int kUnclippedCursorHud = 5;
 static bool menu_transition_in_frame = false;
 struct HudSpan { int x0 = 1 << 30, x1 = -(1 << 30), width = 0, y0 = 1 << 30, y1 = -(1 << 30), n = 0; };
 static std::unordered_map<u32, HudSpan> g_hud_span;  // this frame: x range of the 2D pieces per texture
@@ -1941,6 +1942,81 @@ static int hud_transform(const DrawState& ds, int prim, const Vertex* v, Vertex*
     return pin_edges ? 2 : 1;
 }
 
+// Renderer-only timing correction for the three observed cursor atlases.
+// Native animation is a descending sawtooth, not a ping-pong oscillation.
+struct CursorAnimationTrack {
+    u64 frame = ~0ull;
+    int x = 0, y = 0, delta = 0, peak = 0, run = 0;
+    bool locked = false;
+    double start = 0;
+};
+static CursorAnimationTrack cursor_animation_tracks[3];
+static int match_animated_cursor(const DrawState& ds, int prim, const Vertex* v, int& x, int& y) {
+    if (prim != 3 || !ds.tme || ds.fst || ds.tw != 7 || ds.th != 7 || ds.tpsm != 19 || ds.csa != 0 ||
+        !ds.abe || !ds.zte || ds.ztst != 1 || (ds.fbw != 8 && ds.tbp != 0x2e80 && ds.tbp != 0x2ec0) ||
+        (ds.fbp != g_display_fbp[0] && ds.fbp != g_display_fbp[1])) return -1;
+    int id = ds.tbp == 0x3c80 ? 0 : ds.tbp == 0x3aa0 ? 1 : (ds.tbp == 0x2e80 || ds.tbp == 0x2ec0) ? 2 : -1;
+    if (id < 0) return -1;
+    bool shadow = v[0].r == 0 && v[0].g == 0 && v[0].b == 0 && v[0].a == 64;
+    bool face = v[0].r == 128 && v[0].g == 128 && v[0].b == 128 && v[0].a == 128;
+    if (!shadow && !face) return -1;
+    x = std::min({v[0].x,v[1].x,v[2].x});
+    y = std::min({v[0].y,v[1].y,v[2].y});
+    int x1 = std::max({v[0].x,v[1].x,v[2].x});
+    int y1 = std::max({v[0].y,v[1].y,v[2].y});
+    if (x1-x != 384 || y1-y != 304) return -1;
+    unsigned mask = 0;
+    for (int i=0;i<3;++i) {
+        const Vertex& a=v[i];
+        if (a.z || a.q != 1.0f || a.r != v[0].r || a.g != v[0].g || a.b != v[0].b || a.a != v[0].a) return -1;
+        int c=(a.x==x1?1:0)|(a.y==y1?2:0);
+        if ((a.x!=x && a.x!=x1)||(a.y!=y && a.y!=y1)) return -1;
+        if (a.s != (c&1?25.0f/128.0f:1.0f/128.0f) || a.t != (c&2?86.0f/128.0f:67.0f/128.0f)) return -1;
+        mask |= 1u<<c;
+    }
+    if (mask!=7 && mask!=14) return -1;
+    // Shadow is offset by two native pixels in both axes; use the same phase.
+    if (shadow) { x-=32; y-=32; }
+    return id;
+}
+static bool stabilize_cursor_animation(const DrawState& ds,int prim,const Vertex* v,Vertex* out) {
+    int x=0,y=0;
+    int id=match_animated_cursor(ds,prim,v,x,y);
+    if (id<0) return false;
+    CursorAnimationTrack& t=cursor_animation_tracks[id];
+    const int step=id==2?32:16;
+    const int steps=id==2?8:16;
+    const int span=step*(steps-1);
+    const double period=id==2?0.35:0.4;
+    if (t.frame!=g_frame) {
+        double now=host_time_sec();
+        bool consecutive=t.frame!=~0ull && g_frame==t.frame+1;
+        int dx=consecutive?x-t.x:0;
+        // If the selection moves horizontally, do not drag it toward its old location.
+        // Require the observed sawtooth sequence before replacing its phase.
+        if (!consecutive || y!=t.y) { t.locked=false; t.run=0; }
+        else if (dx==-step) { ++t.run; }
+        else if (dx==span && t.run>=2) {
+            if (!t.locked) {
+                t.locked=true; t.peak=x; t.start=now;
+            }
+            t.run=0;
+        } else { t.locked=false; t.run=0; }
+        if (t.locked && (x>t.peak || x<t.peak-span)) t.locked=false;
+        t.frame=g_frame; t.x=x; t.y=y; t.delta=0;
+        if (t.locked) {
+            double elapsed=std::max(0.0,now-t.start);
+            double phase=std::fmod(elapsed, period)/period;
+            int phase_step=std::min(steps-1,(int)(phase*steps));
+            t.delta=t.peak-phase_step*step-x;
+        }
+    }
+    // A different cursor in the same frame is outside our observed signature.
+    if (!t.locked || x!=t.x || y!=t.y || !t.delta) return false;
+    for (int i=0;i<3;++i) { out[i]=v[i]; out[i].x+=t.delta; }
+    return true;
+}
+
 // State the shader reads per primitive (vertex STATE, PST in the shader): primitives that differ only in
 // it share a batch. The rasterizer ordered views keep the primitive order at each pixel within a draw.
 static void prim_state(const DrawState& ds, u32& s0, u32& s1) {
@@ -1965,7 +2041,40 @@ static bool prim_overwrites(const DrawState& ds) {
 }
 
 extern "C" int gr3_menu_transition_active();
+// Keep the full animation cycle, including its shadow, within the original viewport.
+static int cursor_viewport_shift(int x, int peak, int span, bool locked, int width) {
+    // Face is 384 GS units wide; its shadow extends 32 units farther right.
+    const int left = locked ? peak-span : x;
+    const int right = (locked ? peak : x)+416;
+    if (right-left > width) return 0;
+    return std::max(-left, std::min(0, width-right));
+}
+
 void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
+    // Only the known main/save menu cursors with an original full-width scissor.
+    // Never widen an intentionally clipped widget.
+    int cursor_x=0, cursor_y=0;
+    const auto& cursor_cfg=platform::config();
+    const bool full_cursor_viewport=cursor_cfg.widescreen_hack && ds.fbw==8 &&
+                                    ds.scax0==0 && ds.scax1==511;
+    const int cursor_id=full_cursor_viewport ? match_animated_cursor(ds, prim, vin, cursor_x, cursor_y) : -1;
+    const bool menu_cursor=cursor_id==0 || cursor_id==1;
+    Vertex cursor_vertices[3];
+    if (stabilize_cursor_animation(ds, prim, vin, cursor_vertices)) vin = cursor_vertices;
+    Vertex cursor_viewport_vertices[3];
+    if (menu_cursor && !cursor_cfg.hud_fix) {
+        const CursorAnimationTrack& track=cursor_animation_tracks[cursor_id];
+        const bool same=track.locked && track.frame==g_frame && track.x==cursor_x && track.y==cursor_y;
+        const int x=std::min({vin[0].x,vin[1].x,vin[2].x})-(vin[0].a==64?32:0);
+        const int shift=cursor_viewport_shift(x,track.peak,240,same,512*16);
+        if (shift) {
+            for (int i=0;i<3;++i) {
+                cursor_viewport_vertices[i]=vin[i];
+                cursor_viewport_vertices[i].x+=shift;
+            }
+            vin=cursor_viewport_vertices;
+        }
+    }
     st_draws++;
     Vertex hv[3];
     // Use one motion snapshot for geometry and scissor selection.
@@ -1973,6 +2082,9 @@ void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
     menu_transition_in_frame |= menu_motion;
     int hud = hud_transform(ds, prim, vin, hv, menu_motion);
     if (hud == 1 && menu_motion) hud = kMenuTransitionHud;
+    // Keep narrowed geometry, but use the full original scissor for this cursor.
+    // A separate batch mode prevents widening the scissor of other HUD elements.
+    else if (hud == 1 && menu_cursor) hud = kUnclippedCursorHud;
     const Vertex* v = hud ? hv : vin;
     if (state_id != g_bid && g_bvalid && !g_verts.empty() && !g_bself && hud == g_bhud && !(ds.tme && g_bself_tex) &&
         !g_no_batch_join && same_batch_state(g_prev_raw, ds)) {
