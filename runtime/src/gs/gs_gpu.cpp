@@ -1941,6 +1941,81 @@ static int hud_transform(const DrawState& ds, int prim, const Vertex* v, Vertex*
     return pin_edges ? 2 : 1;
 }
 
+// Renderer-only timing correction for the three observed cursor atlases.
+// Native animation is a descending sawtooth, not a ping-pong oscillation.
+struct CursorAnimationTrack {
+    u64 frame = ~0ull;
+    int x = 0, y = 0, delta = 0, peak = 0, run = 0;
+    bool locked = false;
+    double start = 0;
+};
+static CursorAnimationTrack cursor_animation_tracks[3];
+static int match_animated_cursor(const DrawState& ds, int prim, const Vertex* v, int& x, int& y) {
+    if (prim != 3 || !ds.tme || ds.fst || ds.tw != 7 || ds.th != 7 || ds.tpsm != 19 || ds.csa != 0 ||
+        !ds.abe || !ds.zte || ds.ztst != 1 || (ds.fbw != 8 && ds.tbp != 0x2e80) ||
+        (ds.fbp != g_display_fbp[0] && ds.fbp != g_display_fbp[1])) return -1;
+    int id = ds.tbp == 0x3c80 ? 0 : ds.tbp == 0x3aa0 ? 1 : ds.tbp == 0x2e80 ? 2 : -1;
+    if (id < 0) return -1;
+    bool shadow = v[0].r == 0 && v[0].g == 0 && v[0].b == 0 && v[0].a == 64;
+    bool face = v[0].r == 128 && v[0].g == 128 && v[0].b == 128 && v[0].a == 128;
+    if (!shadow && !face) return -1;
+    x = std::min({v[0].x,v[1].x,v[2].x});
+    y = std::min({v[0].y,v[1].y,v[2].y});
+    int x1 = std::max({v[0].x,v[1].x,v[2].x});
+    int y1 = std::max({v[0].y,v[1].y,v[2].y});
+    if (x1-x != 384 || y1-y != 304) return -1;
+    unsigned mask = 0;
+    for (int i=0;i<3;++i) {
+        const Vertex& a=v[i];
+        if (a.z || a.q != 1.0f || a.r != v[0].r || a.g != v[0].g || a.b != v[0].b || a.a != v[0].a) return -1;
+        int c=(a.x==x1?1:0)|(a.y==y1?2:0);
+        if ((a.x!=x && a.x!=x1)||(a.y!=y && a.y!=y1)) return -1;
+        if (a.s != (c&1?25.0f/128.0f:1.0f/128.0f) || a.t != (c&2?86.0f/128.0f:67.0f/128.0f)) return -1;
+        mask |= 1u<<c;
+    }
+    if (mask!=7 && mask!=14) return -1;
+    // Shadow is offset by two native pixels in both axes; use the same phase.
+    if (shadow) { x-=32; y-=32; }
+    return id;
+}
+static bool stabilize_cursor_animation(const DrawState& ds,int prim,const Vertex* v,Vertex* out) {
+    int x=0,y=0;
+    int id=match_animated_cursor(ds,prim,v,x,y);
+    if (id<0) return false;
+    CursorAnimationTrack& t=cursor_animation_tracks[id];
+    const int step=id==2?32:16;
+    const int steps=id==2?8:16;
+    const int span=step*(steps-1);
+    const double period=id==2?0.35:0.4;
+    if (t.frame!=g_frame) {
+        double now=host_time_sec();
+        bool consecutive=t.frame!=~0ull && g_frame==t.frame+1;
+        int dx=consecutive?x-t.x:0;
+        // If the selection moves horizontally, do not drag it toward its old location.
+        // Require the observed sawtooth sequence before replacing its phase.
+        if (!consecutive || y!=t.y) { t.locked=false; t.run=0; }
+        else if (dx==-step) { ++t.run; }
+        else if (dx==span && t.run>=2) {
+            if (!t.locked) {
+                t.locked=true; t.peak=x; t.start=now;
+            }
+            t.run=0;
+        } else { t.locked=false; t.run=0; }
+        if (t.locked && (x>t.peak || x<t.peak-span)) t.locked=false;
+        t.frame=g_frame; t.x=x; t.y=y; t.delta=0;
+        if (t.locked) {
+            double elapsed=std::max(0.0,now-t.start);
+            double phase=std::fmod(elapsed, period)/period;
+            int phase_step=std::min(steps-1,(int)(phase*steps));
+            t.delta=t.peak-phase_step*step-x;
+        }
+    }
+    // A different cursor in the same frame is outside our observed signature.
+    if (!t.locked || x!=t.x || y!=t.y || !t.delta) return false;
+    for (int i=0;i<3;++i) { out[i]=v[i]; out[i].x+=t.delta; }
+    return true;
+}
+
 // State the shader reads per primitive (vertex STATE, PST in the shader): primitives that differ only in
 // it share a batch. The rasterizer ordered views keep the primitive order at each pixel within a draw.
 static void prim_state(const DrawState& ds, u32& s0, u32& s1) {
@@ -1966,6 +2041,8 @@ static bool prim_overwrites(const DrawState& ds) {
 
 extern "C" int gr3_menu_transition_active();
 void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
+    Vertex cursor_vertices[3];
+    if (stabilize_cursor_animation(ds, prim, vin, cursor_vertices)) vin = cursor_vertices;
     st_draws++;
     Vertex hv[3];
     // Use one motion snapshot for geometry and scissor selection.
