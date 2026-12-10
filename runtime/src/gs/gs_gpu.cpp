@@ -1867,6 +1867,7 @@ static inline GV mkv(const DrawState& ds, const Vertex& v, const Vertex& flat) {
 static u64 st_hud = 0;
 // GS-thread state, reset at each presented frame.
 static constexpr int kMenuTransitionHud = 3;
+static constexpr int kUnclippedCursorHud = 5;
 static bool menu_transition_in_frame = false;
 struct HudSpan { int x0 = 1 << 30, x1 = -(1 << 30), width = 0, y0 = 1 << 30, y1 = -(1 << 30), n = 0; };
 static std::unordered_map<u32, HudSpan> g_hud_span;  // this frame: x range of the 2D pieces per texture
@@ -2040,9 +2041,40 @@ static bool prim_overwrites(const DrawState& ds) {
 }
 
 extern "C" int gr3_menu_transition_active();
+// Keep the full animation cycle, including its shadow, within the original viewport.
+static int cursor_viewport_shift(int x, int peak, int span, bool locked, int width) {
+    // Face is 384 GS units wide; its shadow extends 32 units farther right.
+    const int left = locked ? peak-span : x;
+    const int right = (locked ? peak : x)+416;
+    if (right-left > width) return 0;
+    return std::max(-left, std::min(0, width-right));
+}
+
 void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
+    // Only the known main/save menu cursors with an original full-width scissor.
+    // Never widen an intentionally clipped widget.
+    int cursor_x=0, cursor_y=0;
+    const auto& cursor_cfg=platform::config();
+    const bool full_cursor_viewport=cursor_cfg.widescreen_hack && ds.fbw==8 &&
+                                    ds.scax0==0 && ds.scax1==511;
+    const int cursor_id=full_cursor_viewport ? match_animated_cursor(ds, prim, vin, cursor_x, cursor_y) : -1;
+    const bool menu_cursor=cursor_id==0 || cursor_id==1;
     Vertex cursor_vertices[3];
     if (stabilize_cursor_animation(ds, prim, vin, cursor_vertices)) vin = cursor_vertices;
+    Vertex cursor_viewport_vertices[3];
+    if (menu_cursor && !cursor_cfg.hud_fix) {
+        const CursorAnimationTrack& track=cursor_animation_tracks[cursor_id];
+        const bool same=track.locked && track.frame==g_frame && track.x==cursor_x && track.y==cursor_y;
+        const int x=std::min({vin[0].x,vin[1].x,vin[2].x})-(vin[0].a==64?32:0);
+        const int shift=cursor_viewport_shift(x,track.peak,240,same,512*16);
+        if (shift) {
+            for (int i=0;i<3;++i) {
+                cursor_viewport_vertices[i]=vin[i];
+                cursor_viewport_vertices[i].x+=shift;
+            }
+            vin=cursor_viewport_vertices;
+        }
+    }
     st_draws++;
     Vertex hv[3];
     // Use one motion snapshot for geometry and scissor selection.
@@ -2050,6 +2082,9 @@ void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
     menu_transition_in_frame |= menu_motion;
     int hud = hud_transform(ds, prim, vin, hv, menu_motion);
     if (hud == 1 && menu_motion) hud = kMenuTransitionHud;
+    // Keep narrowed geometry, but use the full original scissor for this cursor.
+    // A separate batch mode prevents widening the scissor of other HUD elements.
+    else if (hud == 1 && menu_cursor) hud = kUnclippedCursorHud;
     const Vertex* v = hud ? hv : vin;
     if (state_id != g_bid && g_bvalid && !g_verts.empty() && !g_bself && hud == g_bhud && !(ds.tme && g_bself_tex) &&
         !g_no_batch_join && same_batch_state(g_prev_raw, ds)) {
