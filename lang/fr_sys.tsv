@@ -515,116 +515,116 @@ n	4464	e732	2ca18d55	Peau de mouton
 d	4470	12fb1	53	Accessoire/Toute douce.\nOn pourrait sûrement\nla vendre très cher.
 n	4584	e744	e9f8e70b	Anneau topaze
 d	4590	1300d	59	Accessoire/Couleur d'ambre.\nOn pourrait sûrement\nle vendre très cher.
-n	4c24	e74f	824c5cb6	Œuf de flamme
-d	4c30	13067	39	Œuf/Rempli du pouvoir du feu.\nFeu:{49f0}\nNiveau de magie 1.
-n	4c44	e759	305003df	Œuf de pierre
-d	4c50	130a1	3b	Œuf/Rempli du pouvoir de la terre.\nTerre:{49f0}\nNiveau de magie 1.
-n	4c64	e763	2e95ed14	Œuf aqua
-d	4c70	130dd	3b	Œuf/Rempli du pouvoir de l'eau.\nEau:{49f0}\nNiveau de magie 1.
-n	4c84	e76c	e12ae1c6	Œuf du vent
-d	4c90	13119	39	Œuf/Rempli du pouvoir du vent.\nVent:{49f0}\nNiveau de magie 1.
-n	4ca4	e775	2625e8d8	Œuf bombe
-d	4cb0	13153	40	Œuf/Rempli de force explosive.\nFeu:{49f0} Terre:{49f0}\nNiveau de magie 2.
-n	4cc4	e77e	715d954	Œuf feuille
-d	4cd0	13194	45	Œuf/Rempli du pouvoir végétal.\nTerre:{49f0} Eau:{49f0}\nNiveau de magie 2.
-n	4ce4	e787	7dd8e0cc	Œuf de givre
-d	4cf0	131da	43	Œuf/Rempli du pouvoir du givre.\nEau:{49f0} Vent:{49f0}\nNiveau de magie 2.
-n	4d04	e791	48263b58	Œuf tonnerre
-d	4d10	1321e	44	Œuf/Rempli du pouvoir du tonnerre.\nFeu:{49f0} Vent:{49f0}\nNiveau de magie 2.
-n	4d24	e79d	c14d0cb2	Œuf brasier
-d	4d30	13263	3e	Œuf/Rempli du pouvoir du brasier.\nFeu:{49f0}{49f0}\nNiveau de magie 4.
-n	4d44	e7a7	ec005c5b	Œuf séisme
-d	4d50	132a2	40	Œuf/Rempli du pouvoir du sol.\nTerre:{49f0}{49f0}\nNiveau de magie 4.
-n	4d64	e7b1	bc9c95ba	Œuf de pluie
-d	4d70	132e3	3c	Œuf/Rempli du pouvoir de la pluie.\nEau:{49f0}{49f0}\nNiveau de magie 4.
-n	4d84	e7ba	70ee0b03	Œuf cyclone
-d	4d90	13320	37	Œuf/Rempli du pouvoir du cyclone.\nVent:{49f0}{49f0}\nNiveau de magie 4.
-n	4da4	e7c6	5e4e619e	Œuf de vie
-d	4db0	13358	52	Œuf/Source de toute vie.\nFeu:{49f0} Terre:{49f0} Eau:{49f0} Vent:{49f0}\nNiveau de magie 5.
-n	4dc4	e7cf	8c27c768	Œuf d'éclat
-d	4dd0	133ab	53	Œuf/Rempli de force destructrice.\nFeu:{49f0} Terre:{49f0} Eau:{49f0} Vent:{49f0}\nNiveau de magie 5.
-n	4de4	e7d9	f6dadac0	Œuf souffle
-d	4df0	133ff	45	Œuf/Empreint de vent brûlant.\nFeu:{49f0}{49f0} Terre:{49f0}{49f0}\nNiveau de magie 5.
-n	4e04	e7e3	b7b827d4	Œuf arbre
-d	4e10	13445	48	Œuf/Empreint du pouvoir des arbres.\nTerre:{49f0}{49f0} Eau:{49f0}{49f0}\nNiveau de magie 5.
-n	4e24	e7ec	9b5b40cf	Œuf stalactite
-d	4e30	1348e	49	Œuf/Empreint du pouvoir de la glace.\nEau:{49f0}{49f0} Vent:{49f0}{49f0}\nNiveau de magie 5.
-n	4e44	e7f7	7d13e744	Œuf éclair
-d	4e50	134d8	43	Œuf/Empreint de la foudre.\nFeu:{49f0}{49f0} Vent:{49f0}{49f0}\nNiveau de magie 5.
-n	4e64	e805	b9b132bc	Œuf volcan
-d	4e70	1351c	3a	Œuf/Empreint du pouvoir volcanique.\nFeu:{49f0}{49f0}{49f0}\nNiveau de magie 6.
-n	4e84	e811	8f69e904	Œuf gravité
-d	4e90	13557	3a	Œuf/Empreint de la gravité.\nTerre:{49f0}{49f0}{49f0}\nNiveau de magie 6.
-n	4ea4	e81d	2dd4aa5b	Œuf lac
-d	4eb0	13592	3a	Œuf/Débordant du pouvoir de l'eau.\nEau:{49f0}{49f0}{49f0}\nNiveau de magie 6.
-n	4ec4	e826	1ea09988	Œuf tempête
-d	4ed0	135cd	39	Œuf/Débordant de l'orage.\nVent:{49f0}{49f0}{49f0}\nNiveau de magie 6.
-n	4ee4	e832	15c7e802	Œuf booster
-d	4ef0	13607	59	Œuf/Renforce toute magie.\nFeu:{49f0}{49f0} Terre:{49f0}{49f0} Eau:{49f0}{49f0}\nVent:{49f0}{49f0} Niveau de magie 7.
-n	4f04	e83e	9e65dd02	Œuf soin
-d	4f10	13661	59	Œuf/Débordant de pouvoir curatif.\nFeu:{49f0}{49f0} Terre:{49f0}{49f0} Eau:{49f0}{49f0}\nVent:{49f0}{49f0} Niveau de magie 7.
-n	4f24	e847	4051bd02	Œuf calamité
-d	4f30	136bb	46	Œuf/Invoque un terrible désastre.\nFeu:{49f0}{49f0}{49f0} Terre:{49f0}{49f0}\nNiveau de magie 8.
-n	4f44	e854	d76d399d	Œuf forêt
-d	4f50	13702	40	Œuf/Invoque le pouvoir des forêts.\nTerre:{49f0}{49f0}{49f0} Eau:{49f0}{49f0}\nNiveau de magie 8.
-n	4f64	e85f	88743e46	Œuf blizzard
-d	4f70	13743	41	Œuf/Invoque le pouvoir du blizzard.\nEau:{49f0}{49f0}{49f0} Vent:{49f0}{49f0}\nNiveau de magie 8.
-n	4f84	e86c	17f17376	Œuf photon
-d	4f90	13785	3d	Œuf/Invoque le pouvoir de la lumière.\nFeu:{49f0}{49f0} Vent:{49f0}{49f0}{49f0}\nNiveau de magie 8.
-n	4fa4	e877	5a951f4c	Œuf amas
-d	4fb0	137c3	40	Œuf/Libère le pouvoir des étoiles.\nFeu:{49f0}{49f0}{49f0} Terre:{49f0}{49f0}{49f0}\nNiveau de magie 9.
-n	4fc4	e883	a04d656e	Œuf sacré
-d	4fd0	13804	46	Œuf/Débordant de pouvoir sacré.\nTerre:{49f0}{49f0}{49f0} Eau:{49f0}{49f0}{49f0}\nNiveau de magie 9.
-n	4fe4	e88c	9da5e6ee	Œuf Fenrir
-d	4ff0	1384b	40	Œuf/Invoque un loup de glace.\nEau:{49f0}{49f0}{49f0} Vent:{49f0}{49f0}{49f0}\nNiveau de magie 9.
-n	5004	e897	a7998e7e	Œuf chaos
-d	5010	1388c	39	Œuf/Invoque le chaos.\nFeu:{49f0}{49f0}{49f0} Vent:{49f0}{49f0}{49f0}\nNiveau de magie 9.
-n	5024	e8a1	f2aabdb2	Œuf éther
-d	5030	138c6	5b	Œuf/Invoque le pouvoir des esprits.\nFeu:{49f0}{49f0}{49f0} Terre:{49f0}{49f0}{49f0} Eau:{49f0}{49f0}{49f0}\nVent:{49f0}{49f0}{49f0} Niveau de magie 10.
-n	5044	e8ab	35989064	Œuf poussière
-d	5050	13922	2b	Œuf/Empreint de la poussière.\nNiveau de magie 1.
+n	4c24	e74f	824c5cb6	Oeuf de flamme
+d	4c30	13067	39	Oeuf/Rempli du pouvoir du feu.\nFeu:{49f0}\nNiv. Magie 1.
+n	4c44	e759	305003df	Oeuf de pierre
+d	4c50	130a1	3b	Oeuf/Rempli du pouvoir de la terre.\nTerre:{49f0}\nNiv. Magie 1.
+n	4c64	e763	2e95ed14	Oeuf aqua
+d	4c70	130dd	3b	Oeuf/Rempli du pouvoir de l'eau.\nEau:{49f0}\nNiv. Magie 1.
+n	4c84	e76c	e12ae1c6	Oeuf du vent
+d	4c90	13119	39	Oeuf/Rempli du pouvoir du vent.\nVent:{49f0}\nNiv. Magie 1.
+n	4ca4	e775	2625e8d8	Oeuf bombe
+d	4cb0	13153	40	Oeuf/Rempli de force explosive.\nFeu:{49f0} Terre:{49f0}\nNiv. Magie 2.
+n	4cc4	e77e	715d954	Oeuf feuille
+d	4cd0	13194	45	Oeuf/Rempli du pouvoir végétal.\nTerre:{49f0} Eau:{49f0}\nNiv. Magie 2.
+n	4ce4	e787	7dd8e0cc	Oeuf de givre
+d	4cf0	131da	43	Oeuf/Rempli du pouvoir du givre.\nEau:{49f0} Vent:{49f0}\nNiv. Magie 2.
+n	4d04	e791	48263b58	Oeuf tonnerre
+d	4d10	1321e	44	Oeuf/Rempli du pouvoir du tonnerre.\nFeu:{49f0} Vent:{49f0}\nNiv. Magie 2.
+n	4d24	e79d	c14d0cb2	Oeuf brasier
+d	4d30	13263	3e	Oeuf/Rempli du pouvoir du brasier.\nFeu:{49f0}{49f0}\nNiv. Magie 4.
+n	4d44	e7a7	ec005c5b	Oeuf séisme
+d	4d50	132a2	40	Oeuf/Rempli du pouvoir du sol.\nTerre:{49f0}{49f0}\nNiv. Magie 4.
+n	4d64	e7b1	bc9c95ba	Oeuf de pluie
+d	4d70	132e3	3c	Oeuf/Rempli du pouvoir de la pluie.\nEau:{49f0}{49f0}\nNiv. Magie 4.
+n	4d84	e7ba	70ee0b03	Oeuf cyclone
+d	4d90	13320	37	Oeuf/Rempli du pouvoir du cyclone.\nVent:{49f0}{49f0}\nNiv. Magie 4.
+n	4da4	e7c6	5e4e619e	Oeuf de vie
+d	4db0	13358	52	Oeuf/Source de toute vie.\nFeu:{49f0} Terre:{49f0} Eau:{49f0} Vent:{49f0}\nNiv. Magie 5.
+n	4dc4	e7cf	8c27c768	Oeuf d'éclat
+d	4dd0	133ab	53	Oeuf/Rempli de force destructrice.\nFeu:{49f0} Terre:{49f0} Eau:{49f0} Vent:{49f0}\nNiv. Magie 5.
+n	4de4	e7d9	f6dadac0	Oeuf souffle
+d	4df0	133ff	45	Oeuf/Empreint de vent brûlant.\nFeu:{49f0}{49f0} Terre:{49f0}{49f0}\nNiv. Magie 5.
+n	4e04	e7e3	b7b827d4	Oeuf arbre
+d	4e10	13445	48	Oeuf/Empreint du pouvoir des arbres.\nTerre:{49f0}{49f0} Eau:{49f0}{49f0}\nNiv. Magie 5.
+n	4e24	e7ec	9b5b40cf	Oeuf stalactite
+d	4e30	1348e	49	Oeuf/Empreint du pouvoir de la glace.\nEau:{49f0}{49f0} Vent:{49f0}{49f0}\nNiv. Magie 5.
+n	4e44	e7f7	7d13e744	Oeuf éclair
+d	4e50	134d8	43	Oeuf/Empreint de la foudre.\nFeu:{49f0}{49f0} Vent:{49f0}{49f0}\nNiv. Magie 5.
+n	4e64	e805	b9b132bc	Oeuf volcan
+d	4e70	1351c	3a	Oeuf/Empreint du pouvoir volcanique.\nFeu:{49f0}{49f0}{49f0}\nNiv. Magie 6.
+n	4e84	e811	8f69e904	Oeuf gravité
+d	4e90	13557	3a	Oeuf/Empreint de la gravité.\nTerre:{49f0}{49f0}{49f0}\nNiv. Magie 6.
+n	4ea4	e81d	2dd4aa5b	Oeuf lac
+d	4eb0	13592	3a	Oeuf/Débordant du pouvoir de l'eau.\nEau:{49f0}{49f0}{49f0}\nNiv. Magie 6.
+n	4ec4	e826	1ea09988	Oeuf tempête
+d	4ed0	135cd	39	Oeuf/Débordant de l'orage.\nVent:{49f0}{49f0}{49f0}\nNiv. Magie 6.
+n	4ee4	e832	15c7e802	Oeuf booster
+d	4ef0	13607	59	Oeuf/Renforce toute magie.\nFeu:{49f0}{49f0} Terre:{49f0}{49f0} Eau:{49f0}{49f0}\nVent:{49f0}{49f0} Niv. Magie 7.
+n	4f04	e83e	9e65dd02	Oeuf soin
+d	4f10	13661	59	Oeuf/Débordant de pouvoir curatif.\nFeu:{49f0}{49f0} Terre:{49f0}{49f0} Eau:{49f0}{49f0}\nVent:{49f0}{49f0} Niv. Magie 7.
+n	4f24	e847	4051bd02	Oeuf calamité
+d	4f30	136bb	46	Oeuf/Invoque un terrible désastre.\nFeu:{49f0}{49f0}{49f0} Terre:{49f0}{49f0}\nNiv. Magie 8.
+n	4f44	e854	d76d399d	Oeuf forêt
+d	4f50	13702	40	Oeuf/Invoque le pouvoir des forêts.\nTerre:{49f0}{49f0}{49f0} Eau:{49f0}{49f0}\nNiv. Magie 8.
+n	4f64	e85f	88743e46	Oeuf blizzard
+d	4f70	13743	41	Oeuf/Invoque le pouvoir du blizzard.\nEau:{49f0}{49f0}{49f0} Vent:{49f0}{49f0}\nNiv. Magie 8.
+n	4f84	e86c	17f17376	Oeuf photon
+d	4f90	13785	3d	Oeuf/Invoque le pouvoir de la lumière.\nFeu:{49f0}{49f0} Vent:{49f0}{49f0}{49f0}\nNiv. Magie 8.
+n	4fa4	e877	5a951f4c	Oeuf amas
+d	4fb0	137c3	40	Oeuf/Libère le pouvoir des étoiles.\nFeu:{49f0}{49f0}{49f0} Terre:{49f0}{49f0}{49f0}\nNiv. Magie 9.
+n	4fc4	e883	a04d656e	Oeuf sacré
+d	4fd0	13804	46	Oeuf/Débordant de pouvoir sacré.\nTerre:{49f0}{49f0}{49f0} Eau:{49f0}{49f0}{49f0}\nNiv. Magie 9.
+n	4fe4	e88c	9da5e6ee	Oeuf Fenrir
+d	4ff0	1384b	40	Oeuf/Invoque un loup de glace.\nEau:{49f0}{49f0}{49f0} Vent:{49f0}{49f0}{49f0}\nNiv. Magie 9.
+n	5004	e897	a7998e7e	Oeuf chaos
+d	5010	1388c	39	Oeuf/Invoque le chaos.\nFeu:{49f0}{49f0}{49f0} Vent:{49f0}{49f0}{49f0}\nNiv. Magie 9.
+n	5024	e8a1	f2aabdb2	Oeuf éther
+d	5030	138c6	5b	Oeuf/Invoque le pouvoir des esprits.\nFeu:{49f0}{49f0}{49f0} Terre:{49f0}{49f0}{49f0} Eau:{49f0}{49f0}{49f0}\nVent:{49f0}{49f0}{49f0} Niv. Magie 10.
+n	5044	e8ab	35989064	Oeuf poussière
+d	5050	13922	2b	Oeuf/Empreint de la poussière.\nNiv. Magie 1.
 n	5264	e8b4	2589de23	Livre du prêtre
-d	5270	1394e	37	Livre/Livre d'initiation.\nEsprit:{49f0}\nNiveau de compétence 1.
+d	5270	1394e	37	Livre/Livre d'initiation.\nEsprit:{49f0}\nNiv. Compétence 1.
 n	5284	e8c0	cbc63425	Livre du rôdeur
-d	5290	13986	37	Livre/Livre d'initiation.\nTech:{49f0}\nNiveau de compétence 1.
+d	5290	13986	37	Livre/Livre d'initiation.\nTech:{49f0}\nNiv. Compétence 1.
 n	52a4	e8cc	d54ac38a	Livre du soldat
-d	52b0	139be	37	Livre/Livre d'initiation.\nCorps:{49f0}\nNiveau de compétence 1.
+d	52b0	139be	37	Livre/Livre d'initiation.\nCorps:{49f0}\nNiv. Compétence 1.
 n	52c4	e8d9	1fd81aa5	Livre du sorcier
-d	52d0	139f6	42	Livre/Livre de référence.\nEsprit:{49f0}{49f0} Tech:{49f0}\nNiveau de compétence 2.
+d	52d0	139f6	42	Livre/Livre de référence.\nEsprit:{49f0}{49f0} Tech:{49f0}\nNiv. Compétence 2.
 n	52e4	e8e7	36869fec	Livre de chasse
-d	52f0	13a39	42	Livre/Livre de référence.\nTech:{49f0}{49f0} Corps:{49f0}\nNiveau de compétence 2.
+d	52f0	13a39	42	Livre/Livre de référence.\nTech:{49f0}{49f0} Corps:{49f0}\nNiv. Compétence 2.
 n	5304	e8f3	485e84cb	Livre du lutteur
-d	5310	13a7c	42	Livre/Livre de référence.\nEsprit:{49f0} Corps:{49f0}{49f0}\nNiveau de compétence 2.
+d	5310	13a7c	42	Livre/Livre de référence.\nEsprit:{49f0} Corps:{49f0}{49f0}\nNiv. Compétence 2.
 n	5324	e900	81999833	Livre du mage
-d	5330	13abf	3c	Livre/Traité secret.\nEsprit:{49f0}{49f0}{49f0}\nNiveau de compétence 4.
+d	5330	13abf	3c	Livre/Traité secret.\nEsprit:{49f0}{49f0}{49f0}\nNiv. Compétence 4.
 n	5344	e90c	287fa0fa	Livre d'éclaireur
-d	5350	13afc	3c	Livre/Traité secret.\nTech:{49f0}{49f0}{49f0}\nNiveau de compétence 4.
+d	5350	13afc	3c	Livre/Traité secret.\nTech:{49f0}{49f0}{49f0}\nNiv. Compétence 4.
 n	5364	e917	94aa7476	Livre du guerrier
-d	5370	13b39	3c	Livre/Traité secret.\nCorps:{49f0}{49f0}{49f0}\nNiveau de compétence 4.
+d	5370	13b39	3c	Livre/Traité secret.\nCorps:{49f0}{49f0}{49f0}\nNiv. Compétence 4.
 n	5384	e924	2ef1a964	Livre chanceux
-d	5390	13b76	4d	Livre/Un livre qui couvre tout.\nEsprit:{49f0}{49f0} Tech:{49f0}{49f0} Corps:{49f0}{49f0}\nNiveau de compétence 5.
+d	5390	13b76	4d	Livre/Un livre qui couvre tout.\nEsprit:{49f0}{49f0} Tech:{49f0}{49f0} Corps:{49f0}{49f0}\nNiv. Compétence 5.
 n	53a4	e92f	f3d56258	Livre du chaman
-d	53b0	13bc4	48	Livre/Écrit par un maître.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0}{49f0}\nNiveau de compétence 6.
+d	53b0	13bc4	48	Livre/Écrit par un maître.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0}{49f0}\nNiv. Compétence 6.
 n	53c4	e93b	70724c51	Livre du vétéran
-d	53d0	13c0d	48	Livre/Écrit par un maître.\nTech:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}\nNiveau de compétence 6.
+d	53d0	13c0d	48	Livre/Écrit par un maître.\nTech:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}\nNiv. Compétence 6.
 n	53e4	e948	84d6ba77	Livre du gardien
-d	53f0	13c56	48	Livre/Écrit par un maître.\nEsprit:{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiveau de compétence 6.
+d	53f0	13c56	48	Livre/Écrit par un maître.\nEsprit:{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiv. Compétence 6.
 n	5404	e956	e7b5227d	Livre de l'évêque
-d	5410	13c9f	4c	Livre/Un best-seller.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0} Corps:{49f0}{49f0}\nNiveau de compétence 7.
+d	5410	13c9f	4c	Livre/Un best-seller.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0} Corps:{49f0}{49f0}\nNiv. Compétence 7.
 n	5424	e962	6aaffde4	Livre du ninja
-d	5430	13cec	4c	Livre/Un best-seller.\nEsprit:{49f0}{49f0} Tech:{49f0}{49f0}{49f0} Corps:{49f0}\nNiveau de compétence 7.
+d	5430	13cec	4c	Livre/Un best-seller.\nEsprit:{49f0}{49f0} Tech:{49f0}{49f0}{49f0} Corps:{49f0}\nNiv. Compétence 7.
 n	5444	e96d	cc77f79	Livre du paladin
-d	5450	13d39	4c	Livre/Un best-seller.\nEsprit:{49f0} Tech:{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiveau de compétence 7.
+d	5450	13d39	4c	Livre/Un best-seller.\nEsprit:{49f0} Tech:{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiv. Compétence 7.
 n	5464	e97a	96ca06b7	Livre divin
-d	5470	13d86	48	Livre/Dévoile l'art ultime.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0}{49f0}{49f0}\nNiveau de compétence 8.
+d	5470	13d86	48	Livre/Dévoile l'art ultime.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0}{49f0}{49f0}\nNiv. Compétence 8.
 n	5484	e986	1cbf1f40	Livre du tueur
-d	5490	13dcf	48	Livre/Dévoile l'art ultime.\nTech:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiveau de compétence 8.
+d	5490	13dcf	48	Livre/Dévoile l'art ultime.\nTech:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiv. Compétence 8.
 n	54a4	e992	66e1a724	Livre du général
-d	54b0	13e18	48	Livre/Dévoile l'art ultime.\nEsprit:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiveau de compétence 8.
+d	54b0	13e18	48	Livre/Dévoile l'art ultime.\nEsprit:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiv. Compétence 8.
 n	54c4	e99f	7999d19e	Livre de l'expert
-d	54d0	13e61	51	Livre/Un livre exquis.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiveau de compétence 10.
+d	54d0	13e61	51	Livre/Un livre exquis.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiv. Compétence 10.
 n	54e4	e9ab	28d6fc2c	Livre du maître
-d	54f0	13eb3	51	Livre/Le livre ultime.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiveau de compétence 10.
+d	54f0	13eb3	51	Livre/Le livre ultime.\nEsprit:{49f0}{49f0}{49f0} Tech:{49f0}{49f0}{49f0} Corps:{49f0}{49f0}{49f0}\nNiv. Compétence 10.
 n	58a4	e9b7	988a3edb	Brûle !
 d	58b0	13f05	36	Lance une boule de feu.\nFeu. Puissance :{49f0}{49f0}
 n	58c4	e9bd	1e98c912	Frappe ardente
@@ -710,89 +710,89 @@ d	5db0	14a01	47	Empêche les ennemis d'utiliser\nsorts et coups spéciaux.\nRéd
 n	5dc4	eb19	56249f11	Érèbe 
 d	5dd0	14a49	46	Une brume magique envoie\nun ennemi dans l'au-delà.\nTue un ennemi.
 n	5ee4	eb25	7ba3647c	Ésotérisme
-d	5ef0	14a94	4f	Esprit/L'art magique ultime.\nTous sorts offensifs : annulation.\nNiveau de compétence 5.
+d	5ef0	14a94	4f	Esprit/L'art magique ultime.\nTous sorts offensifs : annulation.\nNiv. Compétence 5.
 n	5f04	eb36	a129f997	Leurre
-d	5f10	14ae4	53	Esprit/Attire l'attention.\nL'ennemi vous cible plus souvent.\nNiveau de compétence 4.
+d	5f10	14ae4	53	Esprit/Attire l'attention.\nL'ennemi vous cible plus souvent.\nNiv. Compétence 4.
 n	5f24	eb3c	e4b745ca	Prière
-d	5f30	14b38	47	Esprit/Une prière de guérison.\nRend des HP en défense.\nNiveau de compétence 3.
+d	5f30	14b38	47	Esprit/Une prière de guérison.\nRend des HP en défense.\nNiv. Compétence 3.
 n	5f44	eb43	f3aaa359	Méditation
-d	5f50	14b80	4c	Esprit/Apporte la paix intérieure.\nRend des MP en défense.\nNiveau de compétence 3.
+d	5f50	14b80	4c	Esprit/Apporte la paix intérieure.\nRend des MP en défense.\nNiv. Compétence 3.
 n	5f64	eb4e	773c3f90	Chance
-d	5f70	14bcd	43	Esprit/Augmente la chance.\nLes ennemis lâchent plus d'or.\nNiveau de compétence 3.
+d	5f70	14bcd	43	Esprit/Augmente la chance.\nLes ennemis lâchent plus d'or.\nNiv. Compétence 3.
 n	5f84	eb53	ead8af30	Maîtrise du feu
-d	5f90	14c11	4a	Esprit/Maîtrise de la magie du feu.\nCoût en MP des sorts de feu -.\nNiveau de compétence 2.
+d	5f90	14c11	4a	Esprit/Maîtrise de la magie du feu.\nCoût en MP des sorts de feu -.\nNiv. Compétence 2.
 n	5fa4	eb60	b517c44e	Maîtrise terre
-d	5fb0	14c5c	4c	Esprit/Maîtrise de la magie de terre.\nCoût en MP des sorts de terre -.\nNiveau de compétence 2.
+d	5fb0	14c5c	4c	Esprit/Maîtrise de la magie de terre.\nCoût en MP des sorts de terre -.\nNiv. Compétence 2.
 n	5fc4	eb6e	6706515d	Maîtrise de l'eau
-d	5fd0	14ca9	4c	Esprit/Maîtrise de la magie de l'eau.\nCoût en MP des sorts d'eau -.\nNiveau de compétence 2.
+d	5fd0	14ca9	4c	Esprit/Maîtrise de la magie de l'eau.\nCoût en MP des sorts d'eau -.\nNiv. Compétence 2.
 n	5fe4	eb7c	afdef17e	Maîtrise du vent
-d	5ff0	14cf6	4a	Esprit/Maîtrise de la magie du vent.\nCoût en MP des sorts de vent -.\nNiveau de compétence 2.
+d	5ff0	14cf6	4a	Esprit/Maîtrise de la magie du vent.\nCoût en MP des sorts de vent -.\nNiv. Compétence 2.
 n	6004	eb89	95e3a8c9	Voie du gourou
-d	6010	14d41	3d	Esprit/Enseigné à tout mage.\nMAG et RÉS +.\nNiveau de compétence 1.
+d	6010	14d41	3d	Esprit/Enseigné à tout mage.\nMAG et RÉS +.\nNiv. Compétence 1.
 n	6024	eb94	6189f549	Magie +
-d	6030	14d7f	3c	Esprit/Accroît la magie.\nMP max augmentés.\nNiveau de compétence 1.
+d	6030	14d7f	3c	Esprit/Accroît la magie.\nMP max augmentés.\nNiv. Compétence 1.
 n	6044	eb9d	86216f46	Endurance
-d	6050	14dbc	4f	Esprit/Accroît la force intérieure.\nAnnule les dégâts mineurs.\nNiveau de compétence 2.
-n	6064	eba7	a8f0878b	Œil perçant
-d	6070	14e0c	4f	Esprit/Aide à analyser l'ennemi.\nAgit plus tôt en début de combat.\nNiveau de compétence 1.
+d	6050	14dbc	4f	Esprit/Accroît la force intérieure.\nAnnule les dégâts mineurs.\nNiv. Compétence 2.
+n	6064	eba7	a8f0878b	Oeil perçant
+d	6070	14e0c	4f	Esprit/Aide à analyser l'ennemi.\nAgit plus tôt en début de combat.\nNiv. Compétence 1.
 n	6084	ebb2	7b23192b	Absorbe magie
-d	6090	14e5c	48	Esprit/Change la magie en mana.\nRend des MP si touché par magie.\nNiveau de compétence 1.
+d	6090	14e5c	48	Esprit/Change la magie en mana.\nRend des MP si touché par magie.\nNiv. Compétence 1.
 n	60a4	ebbf	7ec6739a	Attaque large
-d	60b0	14ea5	54	Technique/Portée accrue.\nLe critique devient en éventail.\nNiveau de compétence 5.
+d	60b0	14ea5	54	Technique/Portée accrue.\nLe critique devient en éventail.\nNiv. Compétence 5.
 n	60c4	ebcb	115ee95e	Berserker
-d	60d0	14efa	4b	Technique/Rage du berserker.\nPlus de coups en combo.\nNiveau de compétence 4.
+d	60d0	14efa	4b	Technique/Rage du berserker.\nPlus de coups en combo.\nNiv. Compétence 4.
 n	60e4	ebd5	9925cb4b	Maître des objets
-d	60f0	14f46	52	Technique/Objets mieux utilisés.\nObjets de combat plus efficaces.\nNiveau de compétence 3.
+d	60f0	14f46	52	Technique/Objets mieux utilisés.\nObjets de combat plus efficaces.\nNiv. Compétence 3.
 n	6104	ebe2	ace6936e	Voleur légendaire
-d	6110	14f99	55	Technique/Écrit par un grand voleur.\nLes ennemis lâchent plus d'objets.\nNiveau de compétence 3.
+d	6110	14f99	55	Technique/Écrit par un grand voleur.\nLes ennemis lâchent plus d'objets.\nNiv. Compétence 3.
 n	6124	ebf2	f55749df	Talent du héros
-d	6130	14fef	4b	Technique/Apprentissage accéléré.\nPlus d'expérience gagnée.\nNiveau de compétence 3.
+d	6130	14fef	4b	Technique/Apprentissage accéléré.\nPlus d'expérience gagnée.\nNiv. Compétence 3.
 n	6144	ec00	6bf10659	Chasse-lézards
-d	6150	1503b	50	Technique/D'un chasseur de lézards.\nDégâts + aux reptiles/amphibiens.\nNiveau de compétence 2.
+d	6150	1503b	50	Technique/D'un chasseur de lézards.\nDégâts + aux reptiles/amphibiens.\nNiv. Compétence 2.
 n	6164	ec0e	e4b227c2	Chasse-bêtes
-d	6170	1508c	3f	Technique/D'un chasseur célèbre.\nDégâts + aux bêtes.\nNiveau de compétence 2.
+d	6170	1508c	3f	Technique/D'un chasseur célèbre.\nDégâts + aux bêtes.\nNiv. Compétence 2.
 n	6184	ec1b	11906886	Chasse-démons
-d	6190	150cc	4e	Technique/D'un paladin légendaire.\nDégâts + aux démons/morts-vivants.\nNiveau de compétence 2.
+d	6190	150cc	4e	Technique/D'un paladin légendaire.\nDégâts + aux démons/morts-vivants.\nNiv. Compétence 2.
 n	61a4	ec28	1c959f5c	Chasse-Versets
-d	61b0	1511b	4e	Technique/D'un explorateur célèbre.\nDégâts + aux ennemis des Versets.\nNiveau de compétence 2.
+d	61b0	1511b	4e	Technique/D'un explorateur célèbre.\nDégâts + aux ennemis des Versets.\nNiv. Compétence 2.
 n	61c4	ec35	4e9943c2	Voie de la vitesse
-d	61d0	1516a	3d	Technique/Garde l'esprit alerte.\nINI et MVT +.\nNiveau de compétence 2.
+d	61d0	1516a	3d	Technique/Garde l'esprit alerte.\nINI et MVT +.\nNiv. Compétence 2.
 n	61e4	ec42	fdfe3e9a	Perception
-d	61f0	151a8	3e	Technique/Affûte les réflexes.\nTaux d'esquive augmenté.\nNiveau de compétence 1.
+d	61f0	151a8	3e	Technique/Affûte les réflexes.\nTaux d'esquive augmenté.\nNiv. Compétence 1.
 n	6204	ec4d	fc0f33c3	Contre
-d	6210	151e7	4e	Technique/Plus de vigilance.\nPermet parfois de contre-attaquer.\nNiveau de compétence 1.
+d	6210	151e7	4e	Technique/Plus de vigilance.\nPermet parfois de contre-attaquer.\nNiv. Compétence 1.
 n	6224	ec55	8da2e37a	Contre choc
-d	6230	15236	52	Technique/Un contre puissant.\nDégâts des contres augmentés.\nNiveau de compétence 1.
+d	6230	15236	52	Technique/Un contre puissant.\nDégâts des contres augmentés.\nNiv. Compétence 1.
 n	6244	ec62	4dc923f6	Dégainage
-d	6250	15289	50	Technique/Maniement des objets.\nPréparation des objets réduite.\nNiveau de compétence 1.
+d	6250	15289	50	Technique/Maniement des objets.\nPréparation des objets réduite.\nNiv. Compétence 1.
 n	6264	ec6d	299a688	Attaque de force
-d	6270	152da	4e	Corps/Accroît l'ardeur au combat.\nPlus de coups en critique.\nNiveau de compétence 5.
+d	6270	152da	4e	Corps/Accroît l'ardeur au combat.\nPlus de coups en critique.\nNiv. Compétence 5.
 n	6284	ec7a	1d498bf	Annulation auto
-d	6290	15329	4a	Corps/Les secrets de l'ennemi.\nAnnule coups spéciaux et magie.\nNiveau de compétence 4.
+d	6290	15329	4a	Corps/Les secrets de l'ennemi.\nAnnule coups spéciaux et magie.\nNiv. Compétence 4.
 n	62a4	ec86	54c92a4a	Super réflexes
-d	62b0	15374	4f	Corps/Réagit sans réfléchir.\nPare les attaques ennemies.\nNiveau de compétence 3.
+d	62b0	15374	4f	Corps/Réagit sans réfléchir.\nPare les attaques ennemies.\nNiv. Compétence 3.
 n	62c4	ec95	1b6b15d8	Volonté de fer
-d	62d0	153c4	4a	Corps/Nerfs d'acier.\nJauge IP non retardée si touché.\nNiveau de compétence 3.
+d	62d0	153c4	4a	Corps/Nerfs d'acier.\nJauge IP non retardée si touché.\nNiv. Compétence 3.
 n	62e4	eca6	cc8ca5a2	Garde puissante
-d	62f0	1540f	51	Corps/La garde ultime.\nMoins de dégâts en défense.\nNiveau de compétence 3.
+d	62f0	1540f	51	Corps/La garde ultime.\nMoins de dégâts en défense.\nNiv. Compétence 3.
 n	6304	ecb3	c370544a	Renvoi
-d	6310	15461	47	Corps/Utilise la force ennemie.\nRenvoie 10 % des dégâts.\nNiveau de compétence 2.
+d	6310	15461	47	Corps/Utilise la force ennemie.\nRenvoie 10 % des dégâts.\nNiv. Compétence 2.
 n	6324	ecbb	597834d8	Esprit combatif
-d	6330	154a9	49	Corps/Accroît l'ardeur au combat.\nRégénération de SP accrue.\nNiveau de compétence 2.
+d	6330	154a9	49	Corps/Accroît l'ardeur au combat.\nRégénération de SP accrue.\nNiv. Compétence 2.
 n	6344	eccb	f3e25615	Vengeance
-d	6350	154f3	4b	Corps/Contre-attaque furieuse.\nCoup spécial si blessé.\nNiveau de compétence 2.
+d	6350	154f3	4b	Corps/Contre-attaque furieuse.\nCoup spécial si blessé.\nNiv. Compétence 2.
 n	6364	ecd3	c5ca4772	Vitesse d'attaque
-d	6370	1553f	3c	Corps/Attaques plus rapides.\nCombos/critiques plus rapides.\nNiveau de compétence 2.
+d	6370	1553f	3c	Corps/Attaques plus rapides.\nCombos/critiques plus rapides.\nNiv. Compétence 2.
 n	6384	ece0	29560c20	Voie du guerrier
-d	6390	1557c	38	Corps/Connu de tout guerrier.\nATQ et DÉF +.\nNiveau de compétence 1.
+d	6390	1557c	38	Corps/Connu de tout guerrier.\nATQ et DÉF +.\nNiv. Compétence 1.
 n	63a4	ecee	6d39108	Vie +
-d	63b0	155b5	39	Corps/Renforce le corps.\nHP max augmentés.\nNiveau de compétence 1.
+d	63b0	155b5	39	Corps/Renforce le corps.\nHP max augmentés.\nNiv. Compétence 1.
 n	63c4	ecf6	853f14a4	Force brute
-d	63d0	155ef	48	Corps/Emplit de force.\nDégâts IP des combos accrus.\nNiveau de compétence 2.
+d	63d0	155ef	48	Corps/Emplit de force.\nDégâts IP des combos accrus.\nNiv. Compétence 2.
 n	63e4	ed05	9003e64d	Coup puissant
-d	63f0	15638	48	Corps/Enseigne les faiblesses.\nRenforce l'effet d'annulation.\nNiveau de compétence 1.
+d	63f0	15638	48	Corps/Enseigne les faiblesses.\nRenforce l'effet d'annulation.\nNiv. Compétence 1.
 n	6404	ed11	6d2ff42e	Défense passive
-d	6410	15681	43	Corps/Apprend à amortir les chutes.\nDégâts IP réduits.\nNiveau de compétence 1.
+d	6410	15681	43	Corps/Apprend à amortir les chutes.\nDégâts IP réduits.\nNiv. Compétence 1.
 n	6520	da37	ab9bf3a8	Orbe de Drak
 n	6560	da4f	f0435f27	Orbe de Yoat
 n	65a0	da5a	75d5d6fe	Orbe de Seiba
@@ -3323,7 +3323,7 @@ w	32968	31f00	fce	Homme usé
 w	3296c	31f00	fe8	Rôdeur
 w	32970	31f00	1004	Marin macho
 w	32974	31f00	101e	Pêcheur trempé
-w	32978	31f00	103a	Vieil œil vif
+w	32978	31f00	103a	Vieil oeil vif
 w	3297c	31f00	1056	Homme nerveux
 w	32980	31f00	106e	Nora
 w	32984	31f00	1078	Ethel
@@ -3392,16 +3392,16 @@ w	32a7c	31f00	15bc	Boucher
 w	32a80	31f00	15cc	Garde du temple
 w	32a84	31f00	15e6	Religieuse
 w	32a88	31f00	15ee	Prêtre
-w	32a8c	31f00	15fc	Chef de chœur
+w	32a8c	31f00	15fc	Chef de choeur
 w	32a90	31f00	1616	Évêque
-w	32a94	31f00	1624	Sœur sévère
+w	32a94	31f00	1624	Soeur sévère
 w	32a98	31f00	1638	Prêtre intendant
 w	32a9c	31f00	1656	Prêtre indigné
 w	32aa0	31f00	1678	Prêtre souriant
-w	32aa4	31f00	1696	Sœur calme
-w	32aa8	31f00	16a8	Sœur bavarde
+w	32aa4	31f00	1696	Soeur calme
+w	32aa8	31f00	16a8	Soeur bavarde
 w	32aac	31f00	16c4	Bibliothécaire
-w	32ab0	31f00	16e0	Sœur gentille
+w	32ab0	31f00	16e0	Soeur gentille
 w	32ab4	31f00	16f2	Garde
 w	32ab8	31f00	16fe	Tika
 w	32abc	31f00	1708	Commandant
@@ -4064,9 +4064,9 @@ m	a605677e	0	0	Corridor éternel - Grande caverne
 m	a605677e	1	0	Déplacer la pierre
 m	a605677e	2	0	Ouvrir le coffre
 m	a605677e	3	0	Examiner la sphère
-m	a605677e	4	0	Corridor éternel - Cœur
+m	a605677e	4	0	Corridor éternel - Coeur
 m	a605677e	5	0	Monde des Versets - Source d'argent
-m	83157c3a	0	0	Corridor éternel - Cœur
+m	83157c3a	0	0	Corridor éternel - Coeur
 m	83157c3a	1	0	Examiner la sphère
 m	83157c3a	2	0	Plonger
 m	83157c3a	3	0	Corridor éternel - Grande caverne
@@ -4382,9 +4382,9 @@ m	7c0ed823	1	0	Ouvrir le coffre
 m	7c0ed823	2	0	Actionner l'ascenseur
 m	7c0ed823	3	0	Ouvrir la porte
 m	7c0ed823	4	0	Examiner la sphère
-m	7c0ed823	5	0	Ruines de Surmania - Cœur du labyrinthe
+m	7c0ed823	5	0	Ruines de Surmania - Coeur du labyrinthe
 m	7c0ed823	6	0	Carapace de Xorn - Entrée des ruines
-m	d5c1ae61	0	0	Ruines de Surmania - Cœur du labyrinthe
+m	d5c1ae61	0	0	Ruines de Surmania - Coeur du labyrinthe
 m	d5c1ae61	1	0	Actionner l'ascenseur
 m	d5c1ae61	2	0	Ouvrir le coffre
 m	d5c1ae61	3	0	Examiner la sphère
@@ -4394,7 +4394,7 @@ m	10d75744	0	0	Ruines de Surmania - Tour maudite
 m	10d75744	1	0	Actionner l'ascenseur
 m	10d75744	2	0	Examiner la sphère
 m	10d75744	3	0	Ruines de Surmania - Sommet de la Tour
-m	10d75744	4	0	Ruines de Surmania - Cœur du labyrinthe
+m	10d75744	4	0	Ruines de Surmania - Coeur du labyrinthe
 m	2134845b	0	0	Ruines de Surmania - Sommet de la Tour
 m	2134845b	1	0	Actionner l'ascenseur
 m	2134845b	2	0	Ouvrir la porte
@@ -4441,7 +4441,7 @@ a	2e1488	2ee0c8	b7c10361	Arme
 a	2e148c	2ee0d0	84b84174	Armure
 a	2e1490	2ee0d8	58c1fbf3	Chaussures
 a	2e1494	2ee0e0	f7f5c579	Accessoire
-a	2e1498	2ee0f0	76a594cf	Œuf de Mana
+a	2e1498	2ee0f0	76a594cf	Oeuf de Mana
 a	2e149c	2ee100	a0fea047	Livre
 a	2e14a0	2ee110	549c27b9	ATQ
 a	2e14a4	2ee118	3559b9d4	MAG
@@ -4462,24 +4462,24 @@ a	2e14dc	2ee198	b93b7d98	Maladie
 a	2e14e0	2ee1a8	c354247f	Bonus magie
 a	2e14e4	2ee1b8	b39a1f51	Bonus compétences
 a	2e14e8	2ee1c8	af8433a3	Magie équipée
-a	2e14ec	2ee1e0	bd8bad3a	Compétences équipées
+a	2e14ec	2ee1e0	bd8bad3a	Comp. équipées
 a	2e14f0	2ee1f0	21a5901d	Retirer
 a	2e14f4	2ee1f8	304ff7fb	Aucun
 a	2e14f8	2ee050	7a884ecf	Statut
 a	2e14fc	2ee200	cbc760aa	Coups spéciaux
 a	2e1500	2ee1c8	af8433a3	Magie équipée
-a	2e1504	2ee1e0	bd8bad3a	Compétences équipées
+a	2e1504	2ee1e0	bd8bad3a	Comp. équipées
 a	2e1508	2ee210	b6509835	Statut expert
-a	2e150c	2ee220	d9bf56da	Niveau de magie
-a	2e1510	2ee230	76e97950	Niveau de compétence
-a	2e1514	2ee240	ffcfec36	Niveau spécial
+a	2e150c	2ee220	d9bf56da	Niv. Magie
+a	2e1510	2ee230	76e97950	Niv. Compétence
+a	2e1514	2ee240	ffcfec36	Niv. Special
 a	2e1518	2ee250	362020	Résistance
 a	2e151c	2ee068	2721f133	Objets
 a	2e1520	2ee078	c8d2dcdf	Inventaire
 a	2e1524	2ee260	fba7f597	Équipement
 a	2e1528	2ee270	7d707cd3	Consommables
 a	2e152c	2ee280	146eaa6c	Objets rares
-a	2e1530	2ee290	82a923f4	Œufs de Mana
+a	2e1530	2ee290	82a923f4	Oeufs de Mana
 a	2e1534	2ee2a0	a4d631dc	Livres
 a	2e1538	2ee2b0	b960112c	Magie
 a	2e153c	2ee2b8	ab6a56bf	Compétences
@@ -4510,7 +4510,7 @@ a	2e159c	2ee590	993964eb	Une tactique offensive qui\nutilise de puissants coups\
 a	2e15a0	2ee5f0	4e07f795	Une tactique équilibrée qui s'adapte\nà la force de l'ennemi et à la\nsituation du combat.
 a	2e15a4	2ee0b0	19f5d079	Options
 a	2e15a8	2ee658	b3ca9a34	Son
-a	2e15ac	2ee660	f20bdbe7	Stick analogique droit
+a	2e15ac	2ee660	f20bdbe7	Stick droit
 a	2e15b0	2ee678	43f81356	Passer les scènes
 a	2e15b4	2ee688	f94ffe6d	Stéréo
 a	2e15b8	2ee690	5966858a	Mono
@@ -4560,24 +4560,24 @@ a	2e1668	2eea20	c7f6b8fb	Acheter objets
 a	2e166c	2eea30	6968a191	Vendre objets
 a	2e1670	2eea40	5848be60	Acheter magie
 a	2e1674	2eea50	ffd4e841	Extraire magie
-a	2e1678	2eea60	d6fd12e8	Choisir un Œuf de Mana
+a	2e1678	2eea60	d6fd12e8	Choisir un Oeuf de Mana
 a	2e167c	2eea78	cae3a6cc	Bonus
 a	2e1680	2eea80	9308d8a5	Magie extractible
-a	2e1684	2eeaa0	12ad9d8a	Extraire la magie de cet Œuf de Mana ?
-a	2e1688	2eead0	bad1d2eb	L'Œuf de Mana sera consommé.
-a	2e168c	2eead0	bad1d2eb	L'Œuf de Mana sera consommé.
+a	2e1684	2eeaa0	12ad9d8a	Extraire la magie de cet Oeuf de Mana ?
+a	2e1688	2eead0	bad1d2eb	L'Oeuf de Mana sera consommé.
+a	2e168c	2eead0	bad1d2eb	L'Oeuf de Mana sera consommé.
 a	2e1690	2eeaf0	c45f85b7	Tu ne peux plus en porter. Magie détruite.
 a	2e1694	2eeb30	75e5cbd9	Extraction de magie...
 a	2e1698	2eeb50	7576c37b	Extraction terminée.
 a	2e169c	2eeb70	193596a1	Échec de l'extraction.
-a	2e16a0	2eeb90	ad4f6b65	Fusion d'Œufs de Mana
+a	2e16a0	2eeb90	ad4f6b65	Fusion d'Oeufs de Mana
 a	2e16a4	2eeba0	35d9a56b	1er
 a	2e16a8	2eeba8	5b7efcdf	2e
 a	2e16ac	2eebb0	f5f6e7ab	Après fusion
 a	2e16b0	2eebc0	cc200e59	Inconnu
 a	2e16b4	2eebd0	20a1020a	Fusion impossible
-a	2e16b8	2eebf0	1a0f5fa8	Fusionner les Œufs de Mana ?
-a	2e16bc	2eec00	1e3132c6	Fusion des Œufs de Mana...
+a	2e16b8	2eebf0	1a0f5fa8	Fusionner les Oeufs de Mana ?
+a	2e16bc	2eec00	1e3132c6	Fusion des Oeufs de Mana...
 a	2e16c0	2eec20	e046fc7e	Fusion terminée.
 a	2e16c4	2eec38	ed2cf15b	Acheter compétences
 a	2e16c8	2eec48	db593788	Extraire compétences
@@ -4594,15 +4594,15 @@ a	2e16f0	2eeb70	193596a1	Échec de l'extraction.
 a	2e16f4	2eed58	8eb50d08	Échange de lots
 a	2e16f8	2eed68	92d5e0a9	Acheter médailles
 a	2e16fc	2eed78	44101c9c	Configurer
-a	2e1700	2eed80	f0f0549f	Configurer magie
-a	2e1704	2eed90	66bbeffe	Configurer compétences
-a	2e1708	2eed80	f0f0549f	Configurer magie
-a	2e170c	2ee220	d9bf56da	Niveau de magie
+a	2e1700	2eed80	f0f0549f	Config Magie
+a	2e1704	2eed90	66bbeffe	Config Compétences
+a	2e1708	2eed80	f0f0549f	Config Magie
+a	2e170c	2ee220	d9bf56da	Niv. Magie
 a	2e1710	2eeda0	ad3f8ca8	Équiper magie
 a	2e1714	2eedb0	a4236182	Retirer magie
 a	2e1718	2ee998	7e98c350	Équipé
-a	2e171c	2eed90	66bbeffe	Configurer compétences
-a	2e1720	2ee230	76e97950	Niveau de compétence
+a	2e171c	2eed90	66bbeffe	Config Compétences
+a	2e1720	2ee230	76e97950	Niv. Compétence
 a	2e1724	2eedc0	6104d12	Équiper compétence
 a	2e1728	2eedd0	b433414c	Retirer compétence
 a	2e172c	2ee998	7e98c350	Équipé
@@ -4614,7 +4614,7 @@ a	2e1740	2eed78	44101c9c	Configurer
 a	2e1744	2ee048	e5847a33	Équipement
 a	2e1748	2eea50	ffd4e841	Extraire magie
 a	2e174c	2eec48	db593788	Extraire compétences
-a	2e1750	2eede0	ef178a87	Fusionner Œufs de Mana
+a	2e1750	2eede0	ef178a87	Fusionner Oeufs de Mana
 a	2e1754	2eed58	8eb50d08	Échange de lots
 a	2e1758	2eed68	92d5e0a9	Acheter médailles
 a	2e175c	2ee0b0	19f5d079	Options
@@ -4635,7 +4635,7 @@ a	2e1794	2eed78	44101c9c	Configurer
 a	2e1798	2eee00	c7b3d356	Quitter
 a	2e179c	2eea40	5848be60	Acheter magie
 a	2e17a0	2eea50	ffd4e841	Extraire magie
-a	2e17a4	2eede0	ef178a87	Fusionner Œufs de Mana
+a	2e17a4	2eede0	ef178a87	Fusionner Oeufs de Mana
 a	2e17a8	2eed78	44101c9c	Configurer
 a	2e17ac	2eee00	c7b3d356	Quitter
 a	2e17b0	2eec38	ed2cf15b	Acheter compétences
@@ -4668,7 +4668,7 @@ a	2e181c	2eeed8	3075caa9	Surmania
 a	2e1820	2eeed8	3075caa9	Surmania
 a	2e1824	2eedf8	4d2d5d68	Sauvegarder
 a	2e1828	2ee0c0	68afa209	Charger
-a	2e182c	2eeee8	c407fae5	DONNÉES
+a	2e182c	2eeee8	c407fae5	DONNEES
 a	2e1830	2ee008	f50e31f0	Temps de jeu
 a	2e1834	2eeef0	266293b	Données corrompues.
 a	2e1838	2eef08	d5acb25d	Aucune sauvegarde.
@@ -4732,7 +4732,7 @@ a	2e1924	2efcc0	853834de	Chaque personnage utilise un type\nd'armure précis. Le
 a	2e1928	2efd20	489a96d3	Les chaussures augmentent INI et MVT.\nL'INI détermine l'ordre des tours,\nle MVT la vitesse de course.
 a	2e192c	2efd90	5f71b881	Chaque personnage utilise un type\nde chaussures précis. Les autres\nsont marquées "Non équipable".
 a	2e1930	2efdf0	285aa797	Les accessoires ont divers effets.\nVoir la fenêtre d'aide pour les\ndétails de chacun.
-a	2e1934	2efe50	f6cc1b3a	Les Œufs de Mana renforcent la\nmagie en boostant un ou plusieurs\ndes 4 éléments.
+a	2e1934	2efe50	f6cc1b3a	Les Oeufs de Mana renforcent la\nmagie en boostant un ou plusieurs\ndes 4 éléments.
 a	2e1938	2efec0	d865f698	Un grand bonus accroît fortement\nla puissance et les effets de\nla magie utilisée.
 a	2e193c	2eff10	9b218535	La magie s'équipe aux Sphères\nde lumière ou en boutique via\nla commande Configurer.
 a	2e1940	2eff60	a88b8bb7	Les livres renforcent les\ncompétences en boostant un ou\nplusieurs des 3 types.
@@ -4740,7 +4740,7 @@ a	2e1944	2effb0	1a346d49	Un grand bonus accroît fortement\nla puissance et les 
 a	2e1948	2f0000	826595f2	Les compétences s'équipent aux\nSphères de lumière ou en boutique\nvia la commande Configurer.
 a	2e194c	2f0050	d4a1ce09	Liste des coups spéciaux appris.\nUtilisez-les souvent en combat\npour en apprendre les secrets.
 a	2e1950	2f00c0	49c7b7cc	Les secrets renforcent les coups\nspéciaux. Essayez de les porter\nà leur plein potentiel.
-a	2e1954	2f0130	615c7f8b	Quand le "Niveau spécial" monte,\nles personnages peuvent apprendre\nde nouveaux coups via les combos.
+a	2e1954	2f0130	615c7f8b	Quand le "Niv. Special" monte,\nles personnages peuvent apprendre\nde nouveaux coups via les combos.
 a	2e1958	2f01a0	cc1c7e14	Liste de la magie équipée.\nOn peut en équiper plus quand\nle niveau de magie augmente.
 a	2e195c	2f0210	5f7907d7	Changez la magie équipée aux\nSphères de lumière ou en boutique\nvia la commande Configurer.
 a	2e1960	2f0270	9be304bf	Liste des compétences équipées.\nOn peut en équiper plus quand le\nniveau de compétence augmente.
@@ -4752,13 +4752,13 @@ a	2e1974	2f0440	fb1aa7c2	L'écran Configurer s'ouvre via\n"Configurer" aux Sphè
 a	2e1978	2f04a0	541588c1	Cet écran sert à équiper la magie.\nOn peut en équiper plus quand\nle niveau de magie augmente.
 a	2e197c	2f0500	8615c8ce	Cet écran sert à équiper les\ncompétences. On peut en équiper\nplus quand le niveau augmente.
 a	2e1980	2f0560	d3fe55f0	Certaines compétences prennent\nplus d'emplacements que d'autres.
-a	2e1984	2f05a0	6f5a90e0	Cet écran sert à extraire de la\nmagie des Œufs de Mana.\nL'Œuf de Mana sera détruit.
+a	2e1984	2f05a0	6f5a90e0	Cet écran sert à extraire de la\nmagie des Oeufs de Mana.\nL'Oeuf de Mana sera détruit.
 a	2e1988	2f0610	217cdc82	Cet écran sert à extraire des\ncompétences des livres. Chaque\nlivre utilisé sera détruit.
-a	2e198c	2f0680	ab9f6089	2 Œufs de Mana peuvent être\nfusionnés en un Œuf de Mana\nplus puissant.
-a	2e1990	2f06d0	98dbde11	Les Œufs puissants créent une magie\npuissante ou, équipés, accroissent\nfortement la puissance magique.
-a	2e1994	2f0740	fb526bab	Mais il faut un niveau de magie\nélevé pour équiper des Œufs\nde Mana puissants.
+a	2e198c	2f0680	ab9f6089	2 Oeufs de Mana peuvent être\nfusionnés en un Oeuf de Mana\nplus puissant.
+a	2e1990	2f06d0	98dbde11	Les Oeufs puissants créent une magie\npuissante ou, équipés, accroissent\nfortement la puissance magique.
+a	2e1994	2f0740	fb526bab	Mais il faut un niveau de magie\nélevé pour équiper des Oeufs\nde Mana puissants.
 a	2e1998	2f0790	8fd325cc	Il faut au moins 1 médaille\npour jouer à Arrange Dice.
-a	2e199c	2f07c0	165ffee0	Tu ne peux plus fusionner\nd'Œufs de Mana.
+a	2e199c	2f07c0	165ffee0	Tu ne peux plus fusionner\nd'Oeufs de Mana.
 a	2e19a0	2f07f0	1eaa6ed8	Cette commande évite la carte du\nmonde et mène directement à\nune zone déjà visitée.
 a	2e19a4	2f0850	7d7eacfc	Ici, vous pouvez voler vers un\npoint déjà visité via la carte\ndu monde.
 a	2e19a8	2f08a0	499cb46f	DISQUE 1
@@ -4769,8 +4769,8 @@ a	2e19b8	2f08d0	ef0c7552	Aucune magie équipée
 a	2e19bc	2f08f0	d2865a1	Aucune compétence équipée
 a	2e19c0	2f0908	1ae3c69a	Aucun objet
 a	2e19c4	2ee1f8	304ff7fb	Aucun
-a	2e19c8	2ee220	d9bf56da	Niveau de magie
-a	2e19cc	2ee230	76e97950	Niveau de compétence
+a	2e19c8	2ee220	d9bf56da	Niv. Magie
+a	2e19cc	2ee230	76e97950	Niv. Compétence
 a	2e19d0	2f0918	e8518f04	HP max +
 a	2e19d4	2f0928	1d2eaf1f	MP max +
 a	2e19d8	2f0938	391d48d0	ATQ +
