@@ -256,6 +256,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-hd-textures") cfg.hd_textures = false;
         else if (a == "--hd-ab") gs::gpu::g_hd_ab = true;
         else if (a == "--sharpen-ab") gs::gpu::g_sharpen_ab = true;
+        else if (a == "--background") platform::g_background = true;
         else if (a == "--shots-final") platform::g_shots_final = true;
         else if (a.rfind("--hud-log=", 0) == 0) gs::gpu::g_hud_log_at = atof(a.c_str() + 10);
         else if (a.rfind("--step-mode=", 0) == 0) kernel::g_test_step_mode = atoi(a.c_str() + 12);

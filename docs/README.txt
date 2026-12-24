@@ -40,6 +40,9 @@ so; click "Play" (tick "Start without a click when up to date" to skip that). Sw
 the F1 menu ("Check for updates at start").
 
 Saves go to the folder "memcards" (PS2 memory card files), savestates to "savestates".
+A save from the PS2 or from PCSX2 (USA version) can be brought over: F1 menu, System, "Import PS2
+save ..." and pick the PCSX2 memory card (.ps2), a .psu or a .max file. An existing save is moved to
+memcards\backup first.
 
 
 Steam Deck
@@ -95,15 +98,16 @@ Features
 - Savestates (9 slots) everywhere, also in battles and cutscenes. In addition the game quietly saves a
   savestate into the slot "Auto" a few seconds after every map change (choose "Auto" in front of slot
   1 in the F1 menu and load it with F9 / Back+L1). Switch: F1 menu "Automatically after a map change"
-  (grandia3.ini: autosave_state).
+  (grandia3.ini: autosave_state). The Savestates tab of the F1 menu shows a picture of the chosen slot.
 - Skip cutscenes and movies with START
 - Large dialogue windows (1.25x, text included) for small screens - automatic on the Steam Deck
   (needs the widescreen view)
 - Sharp text at high resolutions, contrast adaptive sharpening, image filters
 - Larger settings menu: F1 menu, System, "Size of this menu" (100 to 200 %; a larger menu scrolls)
 - Separate volume for music, voices, effects and movies
-- Subtitles for voiced cutscenes and movies without a text box (experimental; English, German or
-  French, following the game language): the whole game is covered, the ending included.
+- Subtitles for voiced cutscenes and movies without a text box (experimental; English, German,
+  French or Russian, following the game language): the whole game is covered, the ending included.
+  Their size is adjustable: F1 menu "Subtitle size" (grandia3.ini: subtitle_size, 70 to 150).
   Switch: F1 menu "Subtitles in cutscenes". Please report wrong timing or wrong/missing lines.
 - Explore in peace: F1 menu "Battles on monster contact" off = touching a monster in the field starts
   no battle (story and boss battles still happen). grandia3.ini: contact_battles.
@@ -113,19 +117,21 @@ Features
   "Grandia III (Japan) (Disc 1).iso" (or set iso_path_jp in grandia3.ini), switch on "Undub" in the
   F1 menu and restart the game. Works on disc 2 as well; only its movies keep their English
   sound. The Japanese disc is only read.
-- Language: the original English text, German or French (complete fan translations, French is new
-  and has seen little play testing so far). More languages can be added as lang\<code>.tsv files.
+- Language: the original English text, German, French or Russian (complete fan translations; French
+  and Russian have seen little play testing so far). More languages can be added as lang\<code>.tsv files.
 - HD texture packs: images in a folder "textures" next to the program replace the game's textures
   (not part of this archive). An unofficial 4x pack (7.5 GB, two parts - unzip both next to the exe):
   https://mega.nz/file/HsAA1ZJI#XaEf7ifCbabg8oY0FB5-TBd1A7-65ooXDTEMhyZIy5U
   https://mega.nz/file/C9JmECLB#aYbkB_SHfTTdox-uphb7gvy9ABdE9py6nxQxjE7xhjk
+  Texture packs made for PCSX2 work too (PNG or DDS): copy the pack's folder SLUS-21334 into
+  "textures". A PCSX2 pack wins over the 4x pack where both have a texture.
 
 
 Settings (grandia3.ini)
 -----------------------
 The F1 menu covers everything; grandia3.ini holds the same settings, a few more, and comments.
 Some of them:
-  language = en          en = original English text, de = German, fr = French
+  language = en          en = original English text, de = German, fr = French, ru = Russian
   internal_scale = 0     0 = automatic, 1 = original 512 x 448, 2 .. 8
   aspect = 0             0 = 4:3, 1 = 16:9, 2 = fill the window, 3 = 16:10, 4 = screen (ultrawide)
   widescreen_hack = 1    widescreen view
@@ -144,6 +150,9 @@ Problems?
 The program writes grandia3.log next to itself. Please attach it to a bug report.
 If the picture stays black or the game is very slow, the graphics driver may not support the needed
 Direct3D 11.3 features; renderer = software in grandia3.ini is a (slow) fallback.
+If the game shows a black screen and closes after a few seconds on an NVIDIA card: a forced
+"Antialiasing - Transparency" (supersampling) in the NVIDIA Control Panel crashes the graphics driver.
+Set it to "Off" (or "Multisampling") for Grandia3.exe, or reset the program settings for it.
 
 
 License

@@ -253,7 +253,7 @@ void on_key_on(int core, int voice, u32 spu_addr) {
 
 bool pixels(int pic_w, int pic_h, std::vector<u32>& out, int& w, int& h, u64& version) {
     static std::vector<u32> px;
-    static int bw = 0, bh = 0, for_w = 0, for_h = 0;
+    static int bw = 0, bh = 0, for_w = 0, for_h = 0, for_size = 0;
     static const Line* drawn = nullptr;
     static u64 serial = 0;
     if (g_lines.empty()) return false;
@@ -291,9 +291,10 @@ bool pixels(int pic_w, int pic_h, std::vector<u32>& out, int& w, int& h, u64& ve
         g_cur_tag = tag;
     }
     if (!line) return false;
-    if (line != drawn || pic_w != for_w || pic_h != for_h) {
+    const int size = std::clamp(platform::config().subtitle_size, 70, 150);  // option "subtitle size"
+    if (line != drawn || pic_w != for_w || pic_h != for_h || size != for_size) {
         // white text with a dark outline, wrapped to 80% of the picture width
-        int fs = std::max(14, pic_h * 42 / 1000), pad = std::max(2, fs / 9);
+        int fs = std::max(12, pic_h * 42 * size / 100000), pad = std::max(2, fs / 9);
         std::vector<u8> t;
         int W = 0, H = 0;
         if (!text_coverage(line->text, fs, pic_w * 8 / 10, pad + 1, t, W, H) || W <= 0 || H <= 0) return false;
@@ -327,6 +328,7 @@ bool pixels(int pic_w, int pic_h, std::vector<u32>& out, int& w, int& h, u64& ve
         bw = W;
         bh = H;
         for_w = pic_w;
+        for_size = size;
         for_h = pic_h;
         drawn = line;
         serial++;

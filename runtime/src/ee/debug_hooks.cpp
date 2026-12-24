@@ -2,10 +2,13 @@
 // go to the log (printf output is lost on a retail PS2).
 #include "../common.h"
 #include "../memory.h"
+#include "../gs/gs_gpu.h"
 #include "../platform/platform.h"
 #include "kernel.h"
 #include "ee_recomp.h"
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstring>
 #include <string>
 
@@ -15,6 +18,7 @@ extern "C" void ee_0012E050(EEContext* c);
 extern "C" void ipu_trace_note(const char* s);
 extern "C" void field_002A8400(EEContext* c);
 extern "C" void field_002615F0(EEContext* c);
+extern "C" void field_0024B760(EEContext* c);
 extern "C" int g_ee_patch[8];
 
 namespace {
@@ -95,8 +99,38 @@ extern "C" void hook_field_cinema(EEContext* c) {
 // window's ratio to 4:3 and the vertical view stays as in 4:3. The fixed patches 0/4 do the same
 // with constants for 16:9 and 16:10.
 extern "C" void ee_0013B450(EEContext* c);
+
+// Title screen: its sky and the black mask in front of it are only as wide as the 4:3 view, the wider
+// camera shows their edges (found by ShalltearFR, PR #33). The renderer enlarges these layers back to
+// their original size on the screen (title_layer in gs_gpu.cpp); the logo keeps its shape.
+static std::atomic<double> g_title_seen{-1};  // host time of the last title screen frame
+static std::atomic<float> g_title_sx{1}, g_title_sy{1};  // size of the original view in the wider one
+bool gs::gpu::title_view_scale(float& sx, float& sy) {  // GS thread; false = not the title screen or 4:3
+    double t = g_title_seen;
+    if (t < 0 || host_time_sec() - t > 0.25) return false;
+    sx = g_title_sx;
+    sy = g_title_sy;
+    return sx < 1.0f && sx > 0.1f;
+}
+extern "C" void hook_title_frame(EEContext* c) {  // task GR3_TITLE_SCREENEFFECTER, once per frame
+    g_title_seen = host_time_sec();
+    field_0024B760(c);
+}
 extern "C" void hook_projection(EEContext* c) {
     const platform::Config& cfg = platform::config();
+    if (c->fpr[12].f > 1.0f) {
+        // the factors of the patches 0 and 4: field of view (0.5 = original) and aspect
+        float fov = g_ee_patch[4] ? 0.58984375f : 0.65234375f, asp = g_ee_patch[4] ? 0.83203125f : 0.75f;
+        const float rad = 3.14159265f / 180.0f;
+        float sx = 1, sy = 1;
+        if (cfg.widescreen_hack && cfg.aspect == 4) sx = 1.0f / (platform::view_aspect() * 0.75f);
+        else if (g_ee_patch[0] || g_ee_patch[4]) {
+            sx = tanf(c->fpr[12].f * 0.5f * rad) / tanf(c->fpr[12].f * fov * rad);
+            sy = sx / asp;
+        }
+        g_title_sx = sx;
+        g_title_sy = sy;
+    }
     if (cfg.widescreen_hack && cfg.aspect == 4) {
         const float half_rad = 3.14159265f / 360.0f;  // degrees of the full angle -> radians of the half
         float r = platform::view_aspect() * 0.75f;

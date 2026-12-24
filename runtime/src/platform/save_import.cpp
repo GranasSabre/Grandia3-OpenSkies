@@ -414,7 +414,7 @@ bool import_ps2_save(const std::wstring& path, std::wstring& msg, HWND__* owner)
         FILE* o = fopen((target + "\\" + f.name).c_str(), "wb");
         bool w = o && (f.data.empty() || fwrite(f.data.data(), 1, f.data.size(), o) == f.data.size());
         if (o) w = (fclose(o) == 0) && w;
-        if (!w) { msg = L"Schreiben fehlgeschlagen: " + wide(f.name); return false; }
+        if (!w) { msg = std::wstring(tr(L"Schreiben fehlgeschlagen: ")) + wide(f.name); return false; }
     }
     log_write(LOG_MAIN, "save import: %s written (%d files)", target.c_str(), (int)us->files.size());
     msg = L"Spielstand importiert. Im Titelmenü „Laden“ wählen.";

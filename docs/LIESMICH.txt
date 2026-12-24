@@ -41,13 +41,17 @@ Einstellungen, Spielstände und Savestates bleiben, wie sie sind. Die ersetzten 
 suchen").
 
 Spielstände liegen im Ordner "memcards" (PS2-Speicherkarten), Savestates in "savestates".
+Einen Spielstand von der PS2 oder aus PCSX2 (US-Fassung) kannst du übernehmen: F1-Menü, System,
+"PS2-Spielstand importieren ..." und die PCSX2-Speicherkarte (.ps2), eine .psu- oder .max-Datei wählen.
+Ein vorhandener Spielstand wird vorher nach memcards\backup verschoben.
 
 
 Sprache
 -------
 Standard ist Englisch (Originaltext). Deutsch: im F1-Menü "Language" auf "Deutsch" stellen (oder in
 grandia3.ini: language = de). Die Menüs wechseln sofort, die Spieltexte beim nächsten Start.
-Außerdem gibt es Französisch (language = fr, neu und bisher wenig im Spiel getestet).
+Außerdem gibt es Französisch (language = fr) und Russisch (language = ru), beide bisher wenig im Spiel
+getestet.
 
 
 Steam Deck
@@ -102,7 +106,7 @@ Funktionen
 - Savestates (9 Slots) überall, auch im Kampf und in Zwischensequenzen. Zusätzlich legt das Spiel ein
   paar Sekunden nach jedem Kartenwechsel still einen Savestate im Slot "Auto" an (im F1-Menü vor Slot 1
   "Auto" wählen und mit F9 / Back+L1 laden). Schalter: F1-Menü "Nach Kartenwechsel automatisch"
-  (grandia3.ini: autosave_state).
+  (grandia3.ini: autosave_state). Der Reiter Savestates im F1-Menü zeigt ein Bild des gewählten Slots.
 - Zwischensequenzen und Filme mit START überspringen
 - Große Dialogfenster (1,25-fach samt Schrift) für kleine Bildschirme, auf dem Steam Deck automatisch
   (braucht die Widescreen-Ansicht)
@@ -111,7 +115,8 @@ Funktionen
   scrollt)
 - Getrennte Lautstärke für Musik, Sprache, Effekte und Filme
 - Untertitel für vertonte Zwischensequenzen und Filme ohne Textfenster (experimentell; deutsch,
-  englisch oder französisch je nach Spielsprache): das ganze Spiel samt Ende.
+  englisch, französisch oder russisch je nach Spielsprache): das ganze Spiel samt Ende. Die Größe ist
+  einstellbar: F1-Menü "Untertitelgröße" (grandia3.ini: subtitle_size, 70 bis 150).
   Schalter: F1-Menü "Untertitel in Zwischensequenzen" (grandia3.ini: subtitles).
   Fehler wie falsches Timing oder falsche/fehlende Zeilen bitte melden.
 - In Ruhe erkunden: F1-Menü "Kämpfe bei Gegnerkontakt" aus = Gegner auf dem Feld zu berühren startet
@@ -127,11 +132,16 @@ Funktionen
   entpacken):
   https://mega.nz/file/HsAA1ZJI#XaEf7ifCbabg8oY0FB5-TBd1A7-65ooXDTEMhyZIy5U
   https://mega.nz/file/C9JmECLB#aYbkB_SHfTTdox-uphb7gvy9ABdE9py6nxQxjE7xhjk
+  Texturpakete für PCSX2 funktionieren auch (PNG oder DDS): den Ordner SLUS-21334 des Pakets nach
+  "textures" kopieren. Wo beide eine Textur haben, gewinnt das PCSX2-Paket.
 
 
 Probleme?
 ---------
 Das Programm schreibt grandia3.log neben sich. Bitte bei Fehlerberichten anhängen.
+Schwarzes Bild und das Spiel schließt sich nach ein paar Sekunden (NVIDIA): Ein in der NVIDIA-
+Systemsteuerung erzwungenes "Antialiasing - Transparenz" (Supersampling) bringt den Grafiktreiber zum
+Absturz. Für Grandia3.exe auf "Aus" (oder "Multisampling") stellen bzw. die Programmeinstellungen zurücksetzen.
 
 
 Lizenz

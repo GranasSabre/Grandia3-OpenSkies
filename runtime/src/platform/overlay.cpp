@@ -155,6 +155,8 @@ void build_items() {
                            g_note = L"Die Spieltexte wechseln beim nächsten Start.";
                        }});
     g_items.push_back({L"Untertitel in Zwischensequenzen", [&c] { return onoff(c.subtitles); }, toggle(c.subtitles)});
+    g_items.push_back({L"Untertitelgröße", [&c] { return std::to_wstring(clampi(c.subtitle_size, 70, 150)) + L" %"; },
+                       [&c](int dir) { c.subtitle_size = clampi(c.subtitle_size, 70, 150) + (dir < 0 ? -10 : 10); if (c.subtitle_size > 150) c.subtitle_size = 70; if (c.subtitle_size < 70) c.subtitle_size = 150; }});
     g_items.push_back({L"Undub: japanische Stimmen (ab Neustart)", [&c] { return onoff(c.jp_voices); }, toggle(c.jp_voices)});
     g_items.push_back({L"Große Dialogfenster", [&c] {
                            bool wanted = c.big_text == 1 || (c.big_text < 0 && is_steam_deck());
@@ -251,6 +253,7 @@ const wchar_t* item_help(const wchar_t* label) {
         {L"Gold aus Kämpfen", L"Vervielfacht das Gold nach jedem Kampf (x1 = Original)."},
         {L"Sprache (Language)", L"Sprache der Spieltexte und Menüs. Wirkt beim nächsten Start."},
         {L"Untertitel in Zwischensequenzen", L"Untertitel zu allen gesprochenen Zwischensequenzen und Filmen."},
+        {L"Untertitelgröße", L"Schriftgröße der Untertitel (100 % = Standard)."},
         {L"Undub: japanische Stimmen (ab Neustart)", L"Japanische Originalstimmen. Braucht deine japanische Disc 1 als ISO."},
         {L"Große Dialogfenster", L"Größere Textfenster für kleine Bildschirme. „Auto“: nur auf dem Steam Deck."},
         {L"Lautstärke gesamt", L"Lautstärke des ganzen Spiels."},

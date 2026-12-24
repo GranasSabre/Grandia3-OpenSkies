@@ -3,7 +3,7 @@
 *A native PC & Android port of Grandia III.*
 
 **Grandia III** (PlayStation 2, 2005) as a real PC game: sharper, wider and smoother than on the
-console, with savestates, subtitles and a German and French translation - and, if you like, as an
+console, with savestates, subtitles and German, French and Russian translations - and, if you like, as an
 undub with the original Japanese voices.
 
 This is not an emulator. The game's program was translated into PC code once, ahead of time, so the game
@@ -52,9 +52,9 @@ Everything about keys, settings and options: [docs/README.txt](docs/README.txt)
 - An in-game settings menu (F1, or Back + Start / the PS button), its size adjustable
 
 **Sound and language**
-- The original English text, or complete German and French fan translations
-- Subtitles for all voiced cutscenes and movies, in English, German or French (these scenes have no
-  text in the original)
+- The original English text, or complete German, French and Russian fan translations
+- Subtitles for all voiced cutscenes and movies, in English, German, French or Russian (these
+  scenes have no text in the original), with adjustable size
 - **Undub:** with an image of your own *Grandia III (Japan)* disc 1, cutscenes, battle shouts and
   movies play with the original Japanese voices, while text and subtitles stay in your language
 - Separate volume for music, voices, effects and movies

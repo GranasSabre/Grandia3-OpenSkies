@@ -28,6 +28,7 @@ void on_represent();                   // present the last composed picture agai
 const u32* memory();                   // the renderer's copy of local memory
 void state_vram(u8* vram, u32* clut, bool load);  // savestates (4 MB VRAM, 512 CLUT entries)
 std::string stats();
+bool title_view_scale(float& sx, float& sy);  // title screen in widescreen: size of the 4:3 view in the picture (ee/debug_hooks.cpp)
 extern bool g_hd_ab;
 extern double g_hud_log_at;              // --hud-log=SEC: log the 2D pieces per texture for a few frames
 extern bool g_sharpen_ab;              // --sharpen-ab: window screenshot pairs with sharpening on and off                   // --hd-ab: screenshot pairs with HD textures on and off

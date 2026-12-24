@@ -1867,6 +1867,7 @@ static inline GV mkv(const DrawState& ds, const Vertex& v, const Vertex& flat) {
 static u64 st_hud = 0;
 // GS-thread state, reset at each presented frame.
 static constexpr int kMenuTransitionHud = 3;
+static constexpr int kMenuCursorHud = 4;  // narrowed, but not cut off at the edge of the 4:3 picture
 static bool menu_transition_in_frame = false;
 struct HudSpan { int x0 = 1 << 30, x1 = -(1 << 30), width = 0, y0 = 1 << 30, y1 = -(1 << 30), n = 0; };
 static std::unordered_map<u32, HudSpan> g_hud_span;  // this frame: x range of the 2D pieces per texture
@@ -1941,6 +1942,36 @@ static int hud_transform(const DrawState& ds, int prim, const Vertex* v, Vertex*
     return pin_edges ? 2 : 1;
 }
 
+// Title screen in widescreen: the two sky layers and the black mask end at the edges of the 4:3 view.
+// They are enlarged around the centre to their original place on the screen (ee/debug_hooks.cpp).
+static bool title_layer(const DrawState& ds, int prim, const Vertex* v, Vertex* out) {
+    if (prim != 3 || !ds.tme || ds.fst || !ds.zte || ds.ztst != 2 || ds.fbw != 8) return false;
+    if (!(ds.tbp == 0x2a20 && ds.tw == 9) && !(ds.tbp == 0x2c40 && ds.tw == 9) && !(ds.tbp == 0x30a0 && ds.tw == 5)) return false;
+    float sx, sy;
+    if (!title_view_scale(sx, sy)) return false;
+    const int cx = 256 * 16, cy = 224 * 16;
+    for (int i = 0; i < 3; i++) {
+        out[i] = v[i];
+        out[i].x = cx + (int)lrintf((v[i].x - cx) / sx);
+        out[i].y = cy + (int)lrintf((v[i].y - cy) / sy);
+    }
+    return true;
+}
+
+// The menus' selection arrow (and its shadow) by its picture: 24 x 19 pixels at 1,67 of the 128 x 128 menu
+// atlas, whose place in GS memory differs from menu to menu. It swings up to 7 pixels beyond the left
+// edge of the 4:3 picture, where the narrowed scissor cut it off (found by ShalltearFR, PR #34).
+static bool is_menu_cursor(const DrawState& ds, int prim, const Vertex* v) {
+    if (prim != 3 || !ds.tme || ds.fst || ds.tw != 7 || ds.th != 7 || ds.tpsm != 19) return false;
+    if (ds.scax0 != 0 || ds.scax1 != ds.fbw * 64 - 1) return false;  // never widen a real clipping window
+    for (int i = 0; i < 3; i++) {
+        const Vertex &a = v[i], &b = v[(i + 1) % 3];
+        if ((a.s != 1 / 128.0f && a.s != 25 / 128.0f) || (a.t != 67 / 128.0f && a.t != 86 / 128.0f)) return false;
+        if (abs(a.x - b.x) != (a.s != b.s ? 24 * 16 : 0) || abs(a.y - b.y) != (a.t != b.t ? 19 * 16 : 0)) return false;
+    }
+    return true;
+}
+
 // State the shader reads per primitive (vertex STATE, PST in the shader): primitives that differ only in
 // it share a batch. The rasterizer ordered views keep the primitive order at each pixel within a draw.
 static void prim_state(const DrawState& ds, u32& s0, u32& s1) {
@@ -1973,7 +2004,8 @@ void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
     menu_transition_in_frame |= menu_motion;
     int hud = hud_transform(ds, prim, vin, hv, menu_motion);
     if (hud == 1 && menu_motion) hud = kMenuTransitionHud;
-    const Vertex* v = hud ? hv : vin;
+    else if (hud == 1 && is_menu_cursor(ds, prim, vin)) hud = kMenuCursorHud;
+    const Vertex* v = hud || title_layer(ds, prim, vin, hv) ? hv : vin;
     if (state_id != g_bid && g_bvalid && !g_verts.empty() && !g_bself && hud == g_bhud && !(ds.tme && g_bself_tex) &&
         !g_no_batch_join && same_batch_state(g_prev_raw, ds)) {
         // only per-primitive state changed: the primitive joins the batch

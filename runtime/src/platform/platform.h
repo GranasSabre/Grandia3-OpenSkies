@@ -44,6 +44,7 @@ struct Config {
     bool movie_skip = true;         // START/SELECT skip every movie (patch 3)
     bool cutscene_skip = true;      // START skips in-engine cutscenes (fast invisible run)
     bool subtitles = true;          // subtitles for voiced cutscenes (lang\sub_<language>.tsv)
+    int subtitle_size = 100;        // subtitle text size in percent (70..150)
     bool contact_battles = true;    // touching a monster in the field starts a battle (off: walk past them)
     int exp_mult = 1;               // battle reward EXP x1..x4 (ee/reward_hooks.cpp)
     int gold_mult = 1;              // battle reward gold x1..x4
@@ -120,6 +121,7 @@ ID3D11DeviceContext* d3d_context();
 void set_gpu_present(bool on);
 void present_texture(ID3D11ShaderResourceView* srv, int w, int h);
 bool screenshot_due();
+extern bool g_background;      // --background: test runs behind all other windows, never taking the focus
 extern bool g_shots_final;     // --shots-final: screenshots of the window output (after scaling and sharpening)
 void request_final_shot();     // save the next presented window image as a screenshot
 bool shots_enabled();

@@ -11,6 +11,10 @@
 namespace platform {
 
 static const wchar_t* const TEXTS[][2] = {
+    {L"Spielstand importieren", L"Import save"},
+    {L"Schreiben fehlgeschlagen: ", L"Writing failed: "},
+    {L"Schriftgröße der Untertitel (100 % = Standard).", L"Text size of the subtitles (100 % = standard)."},
+    {L"Untertitelgröße", L"Subtitle size"},
     // in-game menu (overlay.cpp)
     {L"Einstellungen", L"Settings"},
     {L"An", L"On"},
@@ -273,6 +277,9 @@ static const wchar_t* const TEXTS[][2] = {
 
 // Keep upstream English/German strings intact; use the local menu translation only for RU.
 static const wchar_t* const TEXTS_RU[][2] = {
+    {L"Untertitelgröße", L"Размер субтитров"},
+    {L"Schriftgröße der Untertitel (100 % = Standard).", L"Размер шрифта субтитров (100 % = стандарт)."},
+    {L"Slot Auto", L"Слот Авто"},
     {L"Einstellungen", L"Настройки"},
     {L"An", L"Вкл."},
     {L"Aus", L"Выкл."},
@@ -303,7 +310,7 @@ static const wchar_t* const TEXTS_RU[][2] = {
     {L"Suche nach Updates …", L"Проверка обновлений …"},
     {L"Alles aktuell", L"Установлена последняя версия"},
     {L"Keine Verbindung zu GitHub", L"Нет связи с GitHub"},
-    {L"Einen Moment, GitHub wird gefragt, ob es eine neue Version gibt.", L"Определяется установленная версия. Подключение к интернету не используется."},
+    {L"Einen Moment, GitHub wird gefragt, ob es eine neue Version gibt.", L"Одну секунду, проверяем на GitHub, есть ли новая версия."},
     {L"Du hast die neueste Version von Grandia III: Open Skies. Viel Spaß beim Spielen!", L"У вас установлена последняя версия Grandia III: Open Skies. Приятной игры!"},
     {L"GitHub ist gerade nicht erreichbar (keine Internetverbindung?). Das Spiel startet ohne Update-Prüfung.", L"GitHub сейчас недоступен (нет подключения к интернету?). Игра запустится без проверки обновлений."},
     {L"Spielen", L"Играть"},
@@ -494,7 +501,7 @@ static const wchar_t* const TEXTS_RU[][2] = {
     {L"Dreht die Richtung des rechten Sticks links/rechts um.", L"Меняет направление правого стика влево/вправо на обратное."},
     {L"Rüttelfunktion des Controllers.", L"Вибрация контроллера."},
     {L"Öffnet das Fenster für die Tastatur- und Controllerbelegung.", L"Открывает окно назначения клавиш и кнопок контроллера."},
-    {L"Fragt beim Start GitHub nach einer neuen Version. Über dich wird nichts gesendet.", L"При запуске показывает установленную версию без обращения к интернету."},
+    {L"Fragt beim Start GitHub nach einer neuen Version. Über dich wird nichts gesendet.", L"При запуске спрашивает у GitHub, есть ли новая версия. Никакие данные о вас не отправляются."},
     {L"Macht dieses Menü größer oder kleiner.", L"Увеличивает или уменьшает это меню."},
     {L"Startet das Spiel mit der anderen Disc neu.", L"Перезапускает игру с другим диском."},
     {L"Schließt das Menü (auch Esc, F1 oder Kreis).", L"Закрывает меню (также Esc, F1 или Круг)."},
@@ -524,7 +531,6 @@ static const wchar_t* const TEXTS_RU[][2] = {
     {L"Der bisherige Spielstand ließ sich nicht sichern; nichts wurde geändert.", L"Не удалось создать резервную копию текущего сохранения; ничего не изменено."},
     {L"Der Ordner auf der Speicherkarte ließ sich nicht anlegen.", L"Не удалось создать папку на карте памяти."},
     {L"Spielstand importiert. Im Titelmenü „Laden“ wählen.", L"Сохранение импортировано. Выберите «Загрузить» в главном меню."},
-    // Two upstream import messages reuse keys that had no English entry.
     {L"Spielstand importieren", L"Импорт сохранения"},
     {L"Schreiben fehlgeschlagen: ", L"Ошибка записи: "},
 };

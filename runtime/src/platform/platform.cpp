@@ -215,6 +215,7 @@ void load_config(const std::string& path) {
         else if (k == "movie_skip") g_cfg.movie_skip = iv != 0;
         else if (k == "cutscene_skip") g_cfg.cutscene_skip = iv != 0;
         else if (k == "subtitles") g_cfg.subtitles = iv != 0;
+        else if (k == "subtitle_size") g_cfg.subtitle_size = iv < 70 ? 70 : (iv > 150 ? 150 : iv);
         else if (k == "contact_battles") g_cfg.contact_battles = iv != 0;
         else if (k == "exp_mult") g_cfg.exp_mult = iv < 1 ? 1 : (iv > 4 ? 4 : iv);
         else if (k == "gold_mult") g_cfg.gold_mult = iv < 1 ? 1 : (iv > 4 ? 4 : iv);
@@ -294,6 +295,7 @@ void save_config() {
     fprintf(f, "; START or SELECT skips movies (also those the original does not let you skip)\nmovie_skip = %d\n", g_cfg.movie_skip);
     fprintf(f, "; START skips cutscenes (they run invisibly at high speed until they end)\ncutscene_skip = %d\n", g_cfg.cutscene_skip);
     fprintf(f, "; subtitles for voiced cutscenes (lang\\sub_<language>.tsv)\nsubtitles = %d\n", g_cfg.subtitles);
+    fprintf(f, "; subtitle text size in percent (70..150, 100 = standard)\nsubtitle_size = %d\n", g_cfg.subtitle_size);
     fprintf(f, "; 0 = touching a monster in the field starts no battle (story battles still happen)\ncontact_battles = %d\n", g_cfg.contact_battles);
     fprintf(f, "; battle rewards multiplied (1-4)\nexp_mult = %d\ngold_mult = %d\n", g_cfg.exp_mult, g_cfg.gold_mult);
     fprintf(f, "; Undub: Japanese voices (cutscenes, battles, movies) from your own Grandia III (Japan) disc 1 image:\n"
@@ -390,6 +392,7 @@ static ID3D11ShaderResourceView* g_mid_srv;
 static int g_mid_w = 0, g_mid_h = 0;
 static ID3D11Texture2D* g_bb_staging;          // --shots-final readback
 static int g_bb_w = 0, g_bb_h = 0;
+bool g_background = false;
 bool g_shots_final = false;
 static bool g_final_shot_req = false;
 static std::mutex g_thumb_mu;
@@ -604,7 +607,7 @@ bool init_video() {
     RegisterClassExW(&wc);
     RECT r{0, 0, g_cfg.window_width, g_cfg.window_height};
     AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
-    g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"Grandia III", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+    g_hwnd = CreateWindowExW(g_background ? WS_EX_NOACTIVATE : 0, wc.lpszClassName, L"Grandia III", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                              r.right - r.left, r.bottom - r.top, nullptr, nullptr, wc.hInstance, nullptr);
     if (!g_hwnd) return false;
 
@@ -694,8 +697,12 @@ bool init_video() {
     g_dev->CreateBuffer(&bd, nullptr, &g_cb);
     g_dev->CreateBuffer(&bd, nullptr, &g_cb_cas);
 
-    ShowWindow(g_hwnd, SW_SHOW);
-    if (g_cfg.fullscreen) set_fullscreen(true);
+    if (g_background) {
+        SetWindowPos(g_hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    } else {
+        ShowWindow(g_hwnd, SW_SHOW);
+        if (g_cfg.fullscreen) set_fullscreen(true);
+    }
     SetTimer(g_hwnd, 77, 500, nullptr);  // hides the mouse pointer in full screen
     // no screen saver or sleep while the game runs (the PC resumed from sleep with a lost graphics device)
     SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
