@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-// COOP_BATTLE_ASSIGNMENT_V032: character tags observed on Disc 1.
+// Character tags observed on Disc 1.
 namespace coop_battle_assignment {
 struct Character { unsigned tag; const char* key; const wchar_t* label; };
 inline constexpr Character characters[] = {

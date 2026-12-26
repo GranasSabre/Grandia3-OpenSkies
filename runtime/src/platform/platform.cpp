@@ -32,18 +32,16 @@ static bool g_console = false;
 Config& config() { return g_cfg; }
 bool console_enabled() { return g_console; }
 
-// COOP_EXPLORATION_V022: setting independent of player assignment.
+// Setting independent of player assignment.
 static std::atomic<bool> g_coop_host_only{false};
 bool coop_host_only() { return g_coop_host_only.load(); }
 void set_coop_host_only(bool value) { g_coop_host_only.store(value); }
 static bool coop_restrict_input() { return coop_host_only() && kernel::coop_exploration_detected(); }
-// COOP_BATTLE_ASSIGNMENT_V032: EE publishes read-only validated state.
+// EE publishes read-only validated state.
 static std::atomic<unsigned> g_coop_battle_tag{0};
 static std::atomic<std::uint64_t> g_coop_battle_party{0};
 static std::atomic<int> g_coop_battle_owners[coop_battle_assignment::count]{};
-// COOP_TURN_VIBRATION_V040: independent notification settings.
-// COOP_TURN_INDICATOR_V042
-// COOP_PLAYER_NAMES_V044
+// Independent notification settings.
 static coop_player_names::Store g_coop_player_names;
 std::wstring coop_player_name(int seat) { return g_coop_player_names.get(seat); }
 void set_coop_player_name(int seat,const std::wstring& name) { g_coop_player_names.set(seat,name); }
@@ -77,7 +75,7 @@ void coop_publish_battle(unsigned tag, std::uint64_t party) {
 }
 unsigned coop_active_battle_tag() { return g_coop_battle_tag.load(std::memory_order_acquire); }
 std::uint64_t coop_battle_party() { return g_coop_battle_party.load(std::memory_order_acquire); }
-// COOP_PLAYER_LIMIT_V048: keep the configured owner when temporarily reducing the party.
+// Keep the configured owner when temporarily reducing the party.
 static int saved_battle_owner(unsigned tag) {
     const int i = coop_battle_assignment::index(tag);
     return i<0 ? 0 : g_coop_battle_owners[i].load(std::memory_order_relaxed);
@@ -1234,7 +1232,7 @@ static void draw_present(ID3D11ShaderResourceView* srv, int tex_w, int tex_h) {
         }
     }
 
-    // COOP_TURN_INDICATOR_V042: independent cached texture; no collision with
+    // Independent cached texture; no collision with
     // F1, savestate notices, FPS or subtitle textures. No extra controller poll.
     if (coop_turn_indicator_enabled() && !overlay_open() && !skip_active() &&
         srv && g_ps_overlay && g_blend_alpha && g_pic_w>0 && g_pic_h>0) {
@@ -1539,7 +1537,7 @@ void restart_game() {
     ExitProcess(0);
 }
 
-// COOP_TURN_VIBRATION_V040: preserve the legacy game vibration destinations
+// Preserve the legacy game vibration destinations
 // (XInput 0 and native HID), but address notification pulses independently.
 // Called from the game and UI threads; serialize all motor output.
 static std::mutex g_turn_rumble_mu;
@@ -1579,7 +1577,7 @@ static void coop_turn_rumble_shutdown() {
     turn_rumble_flush(coop_turn_rumble::legacy_mask);
 }
 // Wall-clock expiry, serviced by the existing UI loop even while the game is
-// paused. COOP_TURN_HANDOFF_V041: detect an offline-owner handoff even after
+// paused. Detect an offline-owner handoff even after
 // the initial notification has expired, without a new thread.
 static void coop_turn_rumble_tick() {
     static coop_turn_rumble::TurnRoute route;
@@ -1633,15 +1631,8 @@ static void coop_turn_rumble_tick() {
         if (tag) {
             if (route.known && (route.owner!=owner || route.mask!=mask))
                 g_turn_mixer.mask &= mask;
-            const int reason=route.update(event,owner,mask,fallback);
-            if (reason) {
-                const int percent=coop_turn_strength(), ms=coop_turn_duration();
-                g_turn_mixer.start(mask,percent,ms,now);
-                log_write(LOG_MAIN,"co-op turn vibration: tag=%04X assigned=P%d sources=0x%X strength=%d duration=%dms reason=%s fallback=%d",
-                    tag,owner,mask,percent,ms,reason==1?"turn":"handoff",int(fallback));
-            } else if (fresh && !mask) {
-                log_write(LOG_MAIN,"co-op turn vibration: tag=%04X assigned=P%d sources=0x0 reason=no-controller fallback=%d",tag,owner,int(fallback));
-            }
+            if (route.update(event, owner, mask, fallback))
+                g_turn_mixer.start(mask, coop_turn_strength(), coop_turn_duration(), now);
         }
     }
     turn_rumble_flush();
@@ -1704,8 +1695,6 @@ void coop_snapshot(XINPUT_STATE* raw, bool* connected, int* assigned) {
     static std::array<bool, coop::source_count> present{};
     static coop::Assignment mapping{{-1, -1, -1, -1}};
     static unsigned old_mode = 0;
-    static unsigned last_active_mask = 0;
-    static int last_host = -1;
     static double last = -1.0;
     std::lock_guard<std::mutex> lock(mu);
     const unsigned mode = coop_mode();
@@ -1721,17 +1710,11 @@ void coop_snapshot(XINPUT_STATE* raw, bool* connected, int* assigned) {
             if (present[id]) sources[id] = to_coop_input(states[id].Gamepad);
         }
         const auto next = selector.update(sources, coop_players(mode));
-        const int active_host = coop::host_player(next, present.data());
         unsigned active_mask = 0;
         for (int p = 0; p < coop::max_players; ++p)
             if (next[p] >= 0 && present[next[p]]) active_mask |= 1u << p;
-        if (coop_enabled(mode) && (next != mapping || active_mask != last_active_mask || active_host != last_host))
-            log_write(LOG_MAIN, "co-op: reserved P1=%d P2=%d P3=%d P4=%d; connected mask=0x%X; host=P%d (4=HID, -1=unreserved, P0=no host)",
-                      next[0], next[1], next[2], next[3], active_mask, active_host + 1);
         mapping = next;
         g_coop_turn_connected.store(active_mask,std::memory_order_release);
-        last_active_mask = active_mask;
-        last_host = active_host;
     }
     for (int id = 0; id < coop::source_count; ++id) {
         raw[id] = states[id]; connected[id] = present[id];
@@ -1796,16 +1779,8 @@ static PadState read_pad_now(int port, unsigned battle_tag, int battle_owner) {
         const int active_host = coop::host_player(reserved, present);
         const bool restricted = coop_restrict_input();
         static bool was_restricted = false;
-        // COOP_EXPLORATION_V023: record actual game-input routing on changes.
-        static int logged_host = -2;
-        static int logged_restricted = -1;
         if (restricted != was_restricted) { merger.reset(); was_restricted = restricted; }
-        if (logged_host != active_host || logged_restricted != int(restricted)) {
-            log_write(LOG_KERNEL, "co-op routing: host=P%d restricted=%d", active_host + 1, int(restricted));
-            logged_host = active_host;
-            logged_restricted = int(restricted);
-        }
-        // COOP_BATTLE_ASSIGNMENT_V032: distinguish assigned character from host.
+        // Distinguish assigned character from host.
         unsigned connected_mask = 0;
         for (int i=0; i<coop_players(mode); ++i)
             if (current[i]>=0) connected_mask |= 1u<<i;
@@ -1822,15 +1797,6 @@ static PadState read_pad_now(int port, unsigned battle_tag, int battle_owner) {
         if (battle_owner && active_host>=0 && selected!=active_host) {
             b=0; auto_stick=0; key_stick=false;
             s.lx=s.ly=s.rx=s.ry=0x80;
-        }
-        static unsigned logged_tag = 0;
-        static int logged_owner = -1, logged_selected = -3, logged_battle_host = -2;
-        if (logged_tag!=battle_tag || logged_owner!=battle_owner ||
-            logged_selected!=selected || logged_battle_host!=active_host) {
-            log_write(LOG_KERNEL, "co-op battle routing: tag=%04X assigned=P%d allowed=P%d host=P%d (allowed P0=shared, P-1=no controller)",
-                battle_tag, battle_owner, selected+1, active_host+1);
-            logged_tag=battle_tag; logged_owner=battle_owner;
-            logged_selected=selected; logged_battle_host=active_host;
         }
         for (int i = 0; i < coop_players(mode); ++i) {
             const int id = current[i];

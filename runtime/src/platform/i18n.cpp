@@ -93,18 +93,15 @@ static const wchar_t* const TEXTS[][2] = {
     {L"Bildrate anzeigen", L"Show frame rate"},
     {L"Steuerung", L"Controls"},
     {L"Mehrspieler", L"Multiplayer"},
-    // COOP_F1_V046
     {L"PARTIE", L"SETUP"},
     {L"SPIELER", L"PLAYERS"},
     {L"KAMPF", L"BATTLE"},
     {L"ZUGHINWEISE", L"TURN ALERTS"},
     {L"Lokaler Koop (experimentell)", L"Local co-op (experimental)"},
     {L"Spieleranzahl", L"Number of players"},
-    // COOP_EXPLORATION_V022
     {L"Erkundungssteuerung", L"Exploration control"},
     {L"Nur Gastgeber", L"Host only"},
     {L"Alle Spieler", L"All players"},
-    // COOP_BATTLE_ASSIGNMENT_V032
     {L"Spieler 1", L"Player 1"},
     {L"Spieler 2", L"Player 2"},
     {L"Spieler 3", L"Player 3"},
@@ -115,7 +112,6 @@ static const wchar_t* const TEXTS[][2] = {
     {L"Kampf: Alonso", L"Battle: Alonso"},
     {L"Kampf: Ulf", L"Battle: Ulf"},
     {L"Kampf: Dahna", L"Battle: Dahna"},
-    // COOP_PLAYER_NAMES_V044
     {L"Spieler 1: Name", L"Player 1 name"},
     {L"Spieler 2: Name", L"Player 2 name"},
     {L"Spieler 3: Name", L"Player 3 name"},
@@ -123,13 +119,11 @@ static const wchar_t* const TEXTS[][2] = {
     {L"Standardname", L"Default name"},
     {L"Enter/Kreuz: Namen bearbeiten. Tastatur: bis zu 16 Zeichen. Leerer Name = Standard.", L"Enter/Cross: edit name. Keyboard: up to 16 characters. Empty name restores default."},
     {L"Namen eingeben (max. 16 Zeichen). Enter: speichern. Esc: abbrechen. Entf: löschen.", L"Type a name (max. 16 characters). Enter: save. Esc: cancel. Delete: clear."},
-    // COOP_TURN_INDICATOR_V042
     {L"Zuganzeige", L"Turn indicator"},
     {L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration.", L"Shows the active player during battle command selection. Independent of vibration."},
     {L"Gastgeber", L"Host"},
     {L"Tastatur", L"Keyboard"},
     {L"Unbekannter Charakter", L"Unknown character"},
-    // COOP_TURN_VIBRATION_V040
     {L"Zugvibration", L"Turn vibration"},
     {L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration.", L"Vibrates when a character begins command selection. Requires global vibration to be enabled."},
     {L"Zugvibration Stärke", L"Vibration strength"},

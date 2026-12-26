@@ -157,18 +157,13 @@ unsigned coop_mode(); // bit 0: enabled; bits 1+: number of player slots
 void set_coop_mode(bool enabled, int players);
 int coop_players(unsigned mode);
 bool coop_enabled(unsigned mode);
-// COOP_EXPLORATION_V022
 bool coop_host_only();
 void set_coop_host_only(bool value);
-// COOP_BATTLE_ASSIGNMENT_V032
 void coop_publish_battle(unsigned tag, std::uint64_t party);
 unsigned coop_active_battle_tag();
 std::uint64_t coop_battle_party();
 int coop_battle_owner(unsigned tag); // 0 shared, 1..4 reserved player
 void set_coop_battle_owner(unsigned tag, int owner);
-// COOP_TURN_VIBRATION_V040
-// COOP_TURN_INDICATOR_V042
-// COOP_PLAYER_NAMES_V044
 std::wstring coop_player_name(int seat);
 void set_coop_player_name(int seat,const std::wstring& name);
 unsigned coop_player_name_revision();

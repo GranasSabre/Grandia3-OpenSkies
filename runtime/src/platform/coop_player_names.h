@@ -1,5 +1,5 @@
 #pragma once
-// COOP_PLAYER_NAMES_V044: display names only; player identity is still seat 0..3.
+// Display names only; player identity is still seat 0..3.
 #include <array>
 #include <atomic>
 #include <mutex>

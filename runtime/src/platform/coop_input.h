@@ -41,7 +41,7 @@ inline bool stick_active(int16_t x, int16_t y, int threshold) {
 }
 
 
-// COOP_RESERVED_SLOTS_V014: XInput 0..3, native PlayStation HID 4.
+// XInput 0..3, native PlayStation HID 4.
 constexpr int hid_source = 4, source_count = 5;
 using Sources = std::array<Input, source_count>;
 using Assignment = std::array<int, max_players>;

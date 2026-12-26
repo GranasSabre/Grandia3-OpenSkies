@@ -1,7 +1,7 @@
 #pragma once
 #include "coop_battle_assignment.h"
 
-// COOP_TURN_INDICATOR_V042: same seat selection as game input.
+// Same seat selection as game input.
 namespace coop_turn_indicator {
 struct View {
     unsigned tag = 0;

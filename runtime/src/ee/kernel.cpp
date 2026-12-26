@@ -382,7 +382,7 @@ static EEFunc lookup_stale(u32 addr) {
     return nullptr;
 }
 
-// COOP_EXPLORATION_V022: EE thread owns the detector, publishes only its result.
+// EE thread owns the detector, publishes only its result.
 #ifdef _WIN32
 static coop_context::Detector g_coop_context;
 static bool g_coop_context_active = false;
@@ -391,8 +391,7 @@ static std::atomic<bool> g_coop_field{false};
 bool coop_exploration_detected() { return g_coop_field.load(std::memory_order_acquire); }
 
 static void coop_context_publish(bool field) {
-    if (g_coop_field.exchange(field, std::memory_order_acq_rel) != field)
-        log_write(LOG_KERNEL, "co-op context: %s", field ? "exploration" : "shared/unknown");
+    g_coop_field.store(field, std::memory_order_release);
 }
 
 static void coop_context_observe(u32 addr) {
@@ -423,12 +422,12 @@ static void coop_context_tick() {
     coop_context_publish(field);
 }
 
-// COOP_BATTLE_OBSERVER_V031: no input filtering, no RAM dump, no allocations.
+// No input filtering, no RAM dump, no allocations.
 static void coop_battle_observer_tick() {
     const bool eligible = platform::coop_enabled(platform::coop_mode()) &&
         battle_running() && !movie_running() && !flight_running() && !ss::pending();
     const auto s = coop_battle::inspect(mem::ram, mem::RAM_SIZE, eligible);
-    // COOP_BATTLE_ASSIGNMENT_V032: publish only confirmed unique character tags.
+    // Publish only confirmed unique character tags.
     std::uint64_t roster = 0;
     for (unsigned i=0; i<coop_battle::party_slots; ++i)
         roster |= std::uint64_t(s.party[i].tag & 0xFFFFu) << (16*i);

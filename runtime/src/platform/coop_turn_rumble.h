@@ -3,7 +3,7 @@
 #include <cstdint>
 #include "coop_battle_assignment.h"
 
-// COOP_TURN_VIBRATION_V040: independent short pulse over the existing game rumble.
+// Independent short pulse over the existing game rumble.
 namespace coop_turn_rumble {
 constexpr int sources=5, hid=4;
 constexpr unsigned legacy_mask=(1u<<0)|(1u<<hid);
@@ -60,7 +60,7 @@ inline std::uint64_t next_event(std::uint64_t previous,unsigned tag) {
     return (((previous>>16)+1)<<16)|tag;
 }
 
-// COOP_TURN_HANDOFF_V041: track the recipient throughout a command window.
+// Track the recipient throughout a command window.
 // A reconnect to the original owner does not replay the turn notification.
 struct TurnRoute {
     std::uint64_t event=0;

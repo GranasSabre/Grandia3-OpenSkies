@@ -43,7 +43,7 @@ struct Item {
     std::function<std::wstring()> value;
     std::function<void(int dir)> change;   // dir -1/+1 (left/right), 0 = confirm
     bool header = false;
-    int group = 0; // COOP_F1_V046. Decorative group column, no extra cursor stops.
+    int group = 0; // Decorative group column, no extra cursor stops.
 };
 
 std::vector<Item> g_items;
@@ -54,7 +54,7 @@ int g_first = 0;   // first row shown when the list scrolls
 bool g_disc_confirm = false, g_quit_confirm = false;
 std::wstring g_note;
 std::mutex g_mu;
-// COOP_PLAYER_NAMES_V044: edited only on the F1 window thread under g_mu.
+// Edited only on the F1 window thread under g_mu.
 coop_player_names::Draft g_name_draft;
 constexpr const wchar_t* g_name_labels[]={L"Spieler 1: Name",L"Spieler 2: Name",L"Spieler 3: Name",L"Spieler 4: Name"};
 int player_name_row(const wchar_t* label) {
@@ -67,7 +67,7 @@ int g_w = 0, g_h = 0, g_target_h = 0;
 std::atomic<int> g_target_w{0};  // the window width (the menu may not be wider)
 u64 g_version = 1, g_drawn = 0;
 
-// COOP_PAD_STRIP_V047. Use the same seats as gameplay, including reserved ones.
+// Use the same seats as gameplay, including reserved ones.
 // Only the polling thread writes the packed snapshot. One byte per player.
 std::atomic<unsigned> g_pad_strip{0};
 unsigned g_drawn_strip = 0;
@@ -238,17 +238,17 @@ void build_items() {
     };
     g_items.push_back({L"Lokaler Koop (experimentell)", [] { return onoff(coop_enabled(coop_mode())); },
                        [](int) { const auto m = coop_mode(); set_coop_mode(!coop_enabled(m), coop_players(m)); }});
-    // COOP_F1_V049: only the switch stays selectable when co-op is off.
+    // Only the switch stays selectable when co-op is off.
     finish_group(1);
     if (coop_enabled(coop_mode())) {
         g_items.push_back({L"Spieleranzahl", [] { return std::to_wstring(coop_players(coop_mode())); },
                            [](int dir) { const auto m = coop_mode(); int n = coop_players(m) + (dir < 0 ? -1 : 1);
                                          set_coop_mode(coop_enabled(m), n < 2 ? 4 : n > 4 ? 2 : n); }});
-        // COOP_EXPLORATION_V022: F1 navigation is unchanged; only game pad routing is filtered.
+        // F1 navigation is unchanged; only game pad routing is filtered.
         g_items.push_back({L"Erkundungssteuerung", [] { return std::wstring(tr(coop_host_only() ? L"Nur Gastgeber" : L"Alle Spieler")); },
                            [](int) { set_coop_host_only(!coop_host_only()); }});
         finish_group(1);
-        // COOP_PLAYER_LIMIT_V048: names follow configured seats, including offline players.
+        // Names follow configured seats, including offline players.
         const int configured_players = coop_players(coop_mode());
         for (int p=0; p<configured_players; ++p) {
             g_items.push_back({g_name_labels[p],[p] {
@@ -259,7 +259,7 @@ void build_items() {
             },[](int) { /* Enter handled by overlay_handle_key, arrows do nothing. */ }});
         }
         finish_group(2);
-        // COOP_BATTLE_ASSIGNMENT_V032: known characters can be configured outside battle.
+        // Known characters can be configured outside battle.
         // During battle the observer provides the actual roster, including unknown tags.
         for (const auto& character : coop_battle_assignment::characters) {
             const unsigned tag=character.tag;
@@ -285,7 +285,6 @@ void build_items() {
             }, nullptr});
         }
         finish_group(3);
-        // COOP_TURN_VIBRATION_V040
         g_items.push_back({L"Zuganzeige", [] { return onoff(coop_turn_indicator_enabled()); },
                            [](int) { set_coop_turn_indicator(!coop_turn_indicator_enabled()); }});
         g_items.push_back({L"Zugvibration", [] { return onoff(coop_turn_vibration()); },
@@ -946,7 +945,7 @@ void overlay_set_open(bool on) {
     g_version++;
 }
 
-// COOP_PLAYER_NAMES_V044: TranslateMessage/WM_CHAR supplies layout-aware Unicode.
+// TranslateMessage/WM_CHAR supplies layout-aware Unicode.
 bool overlay_handle_char(wchar_t ch) {
     if (!overlay_open()) return false;
     std::lock_guard<std::mutex> lk(g_mu);
@@ -959,7 +958,7 @@ bool overlay_handle_char(wchar_t ch) {
 bool overlay_handle_key(int vk) {
     if (!overlay_open()) return false;
     std::lock_guard<std::mutex> lk(g_mu);
-    // COOP_PLAYER_NAMES_V044: consume menu navigation while editing.
+    // Consume menu navigation while editing.
     if (g_name_draft.active()) {
         if (vk==VK_RETURN) {
             set_coop_player_name(g_name_draft.seat,g_name_draft.text);
@@ -1272,7 +1271,7 @@ bool fps_pixels(int target_h, int fps, std::vector<u32>& out, int& w, int& h, u6
 }
 
 
-// COOP_TURN_INDICATOR_V042: render a cached small BGRA plaque. Called only
+// Render a cached small BGRA plaque. Called only
 // from the presenter (same thread as fps_pixels); no game input or HID calls.
 bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
                       std::vector<u32>& out, int& w, int& h, u64& version) {
