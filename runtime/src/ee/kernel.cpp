@@ -7,6 +7,10 @@ namespace texthook { void font_tick(); }
 #include "../gs/gs.h"
 #include "../iop/iop.h"
 #include "ee_modules.h"
+#ifdef _WIN32
+#include "../platform/coop_context.h"
+#include "../platform/coop_battle_state.h"
+#endif
 #include "../platform/platform.h"
 #include "../hw/ipu.h"
 #include "../hw/gspipe.h"
@@ -378,9 +382,72 @@ static EEFunc lookup_stale(u32 addr) {
     return nullptr;
 }
 
+// COOP_EXPLORATION_V022: EE thread owns the detector, publishes only its result.
+#ifdef _WIN32
+static coop_context::Detector g_coop_context;
+static bool g_coop_context_active = false;
+static std::atomic<bool> g_coop_field{false};
+
+bool coop_exploration_detected() { return g_coop_field.load(std::memory_order_acquire); }
+
+static void coop_context_publish(bool field) {
+    if (g_coop_field.exchange(field, std::memory_order_acq_rel) != field)
+        log_write(LOG_KERNEL, "co-op context: %s", field ? "exploration" : "shared/unknown");
+}
+
+static void coop_context_observe(u32 addr) {
+    if (!g_coop_context_active) return;
+    const bool was_field = g_coop_context.field();
+    g_coop_context.observe(addr);
+    if (was_field && !g_coop_context.field()) coop_context_publish(false);
+}
+
+static void coop_context_tick() {
+    static u32 last_map = 0;
+    static double last_time = -1;
+    const u32 map = cdvd::map_loads();
+    const bool changed = map != last_map || g_emu_time < last_time;
+    last_map = map;
+    last_time = g_emu_time;
+    const bool enabled = platform::coop_enabled(platform::coop_mode());
+    const bool battle = battle_running();
+    const bool movie = movie_running();
+    const bool flight = flight_running();
+    const bool cinema = g_cinema != 0;
+    const bool pending = ss::pending();
+    const bool eligible = enabled && !changed && !battle && !movie &&
+                          !flight && !cinema && !pending;
+    if (!eligible || !g_coop_context_active) g_coop_context.reset();
+    g_coop_context_active = eligible;
+    const bool field = g_coop_context.tick(eligible);
+    coop_context_publish(field);
+}
+
+// COOP_BATTLE_OBSERVER_V031: no input filtering, no RAM dump, no allocations.
+static void coop_battle_observer_tick() {
+    const bool eligible = platform::coop_enabled(platform::coop_mode()) &&
+        battle_running() && !movie_running() && !flight_running() && !ss::pending();
+    const auto s = coop_battle::inspect(mem::ram, mem::RAM_SIZE, eligible);
+    // COOP_BATTLE_ASSIGNMENT_V032: publish only confirmed unique character tags.
+    std::uint64_t roster = 0;
+    for (unsigned i=0; i<coop_battle::party_slots; ++i)
+        roster |= std::uint64_t(s.party[i].tag & 0xFFFFu) << (16*i);
+    unsigned tag = s.phase==2 && s.slot>=0 ? s.party[s.slot].tag : 0;
+    if (tag) {
+        unsigned matches = 0;
+        for (const auto& member : s.party) if (member.tag==tag) ++matches;
+        if (matches!=1) tag=0;
+    }
+    platform::coop_publish_battle(tag, roster);
+}
+#endif
+
 EEFunc lookup_func(u32 addr) {
     addr &= 0x1FFFFFFF;
     if (g_dispatch_log) g_dhist[addr]++;
+#ifdef _WIN32
+    coop_context_observe(addr);
+#endif
     if (addr >= g_main_base && addr < g_main_end) {
         EEFunc f = g_main_flat[(addr - g_main_base) >> 2];
         if (f) return f;
@@ -862,6 +929,10 @@ static void update_time() {
         if (g_preview_vblanks.load(std::memory_order_relaxed) > 0) g_preview_vblanks.fetch_sub(1);
         gs::on_vblank_start();
         frame_rate_option();
+#ifdef _WIN32
+        coop_context_tick();
+        coop_battle_observer_tick();
+#endif
         field_options();
         autosave_tick();
         ::texthook::font_tick();
