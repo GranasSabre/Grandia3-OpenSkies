@@ -1,6 +1,6 @@
 // Language (setting "language", English by default): the game's own text stays English unless lang\<code>.tsv
 // and its companions translate it (text_hook.cpp, sys_text.cpp, gs_texrep.cpp); the port's interface is
-// German with "de", Russian with "ru", and English otherwise. Local co-op also supports French. The interface texts are written in
+// German with "de", Russian with "ru", and English otherwise. Local co-op also supports French and Spanish. The interface texts are written in
 // German in the code; tr() selects the matching interface translation.
 #include "platform.h"
 #include <windows.h>
@@ -92,16 +92,17 @@ static const wchar_t* const TEXTS[][2] = {
     {L"Vollbild", L"Fullscreen"},
     {L"Bildrate anzeigen", L"Show frame rate"},
     {L"Steuerung", L"Controls"},
-    {L"R2 / RT: Erkennen", L"R2 / RT: Identify"},
+    // Keep short co-op labels within 17 characters ("Number of players") in all languages.
+    {L"R2/RT: Erkennen", L"R2/RT: Identify"},
     {L"Getrennt", L"Off"},
     {L"Mehrspieler", L"Multiplayer"},
     {L"PARTIE", L"SETUP"},
     {L"SPIELER", L"PLAYERS"},
     {L"KAMPF", L"BATTLE"},
     {L"ZUGHINWEISE", L"TURN ALERTS"},
-    {L"Lokaler Koop (experimentell)", L"Local co-op (experimental)"},
+    {L"Lokaler Koop", L"Local co-op"},
     {L"Spieleranzahl", L"Number of players"},
-    {L"Erkundungssteuerung", L"Exploration control"},
+    {L"Erkundung", L"Exploration"},
     {L"Nur Gastgeber", L"Host only"},
     {L"Alle Spieler", L"All players"},
     {L"Spieler 1", L"Player 1"},
@@ -125,18 +126,18 @@ static const wchar_t* const TEXTS[][2] = {
     {L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration.", L"Shows the active player during battle command selection. Independent of vibration."},
     {L"Gastgeber", L"Host"},
     {L"Tastatur", L"Keyboard"},
-    {L"Unbekannter Charakter", L"Unknown character"},
-    {L"Zugvibration", L"Turn vibration"},
+    {L"Unbekannt", L"Unknown character"},
+    {L"Zugvibration", L"Turn rumble"},
     {L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration.", L"Vibrates when a character begins command selection. Requires global vibration to be enabled."},
-    {L"Zugvibration Stärke", L"Vibration strength"},
+    {L"Vibrationsstärke", L"Rumble strength"},
     {L"Stärke des kurzen Hinweises: 10 bis 100 Prozent.", L"Turn notification strength: 10 to 100 percent."},
-    {L"Zugvibration Dauer", L"Vibration duration"},
+    {L"Vibrationsdauer", L"Rumble duration"},
     {L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden.", L"Turn notification duration: 100, 200, 300 or 500 milliseconds."},
     {L"Kampf: Unbekannt", L"Battle: Unknown"},
     {L"Unbekannte Charaktere bleiben geteilt.", L"Unknown characters remain shared."},
     {L"Kampfzuweisung nach Charakter-ID. * = im aktuellen Kampfteam. Ist der Spieler getrennt, übernimmt der Gastgeber. Alle Spieler = geteilt.", L"Battle assignment by character ID. * = in the current battle party. The host takes over if the player is disconnected. All players = shared."},
     {L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell).", L"Only the active host controls exploration. Menus and unknown contexts stay shared (experimental)."},
-    {L"Lokaler Koop mit XInput und PlayStation-HID. Charaktere können Spielern im Kampf zugewiesen werden.", L"Local co-op with XInput and native PlayStation HID. Assign characters to players for battle commands."},
+    {L"Experimenteller lokaler Koop mit XInput und PlayStation-HID. Weise den Spielern Charaktere für den Kampf zu.", L"Experimental local co-op with XInput and PlayStation HID. Assign characters to players for battle commands."},
     {L"Reserviert 2 bis 4 Spielerplätze nach Verbindungsreihenfolge. Der erste verbundene reservierte Spieler ist Gastgeber.", L"Reserves 2 to 4 player seats in connection order. The first connected reserved player is the host."},
     {L"Kamera umkehren (rechter Stick links/rechts)", L"Invert camera (right stick left/right)"},
     {L"Interne Auflösung (ab Neustart)", L"Internal resolution (after restart)"},
@@ -327,9 +328,9 @@ static const wchar_t* const TEXTS_RU[][2] = {
     {L"SPIELER", L"ИГРОКИ"},
     {L"KAMPF", L"БОЙ"},
     {L"ZUGHINWEISE", L"УВЕДОМЛЕНИЯ"},
-    {L"Lokaler Koop (experimentell)", L"Локальная игра (тест)"},
+    {L"Lokaler Koop", L"Локальная игра"},
     {L"Spieleranzahl", L"Число игроков"},
-    {L"Erkundungssteuerung", L"Управление на карте"},
+    {L"Erkundung", L"На карте"},
     {L"Nur Gastgeber", L"Только ведущий"},
     {L"Alle Spieler", L"Все игроки"},
     {L"Spieler 1", L"Игрок 1"},
@@ -352,20 +353,20 @@ static const wchar_t* const TEXTS_RU[][2] = {
     {L"Zuganzeige", L"Индикатор хода"},
     {L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration.", L"Показывает, кто выбирает команду в бою. Работает и при отключённой вибрации."},
     {L"Gastgeber", L"Ведущий"},
-    {L"Unbekannter Charakter", L"Неизвестный персонаж"},
-    {L"Zugvibration", L"Вибрация в начале хода"},
+    {L"Unbekannt", L"Неизвестный"},
+    {L"Zugvibration", L"Вибрация хода"},
     {L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration.", L"Геймпад вибрирует в начале выбора команды. Включите вибрацию и в общих настройках."},
-    {L"Zugvibration Stärke", L"Сила вибрации"},
+    {L"Vibrationsstärke", L"Сила вибрации"},
     {L"Stärke des kurzen Hinweises: 10 bis 100 Prozent.", L"Выберите силу вибрации в начале хода от 10 до 100 %."},
-    {L"Zugvibration Dauer", L"Длительность вибрации"},
+    {L"Vibrationsdauer", L"Длительность"},
     {L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden.", L"Выберите длительность вибрации в начале хода — 100, 200, 300 или 500 мс."},
     {L"Kampf: Unbekannt", L"Бой: Неизвестный"},
     {L"Unbekannte Charaktere bleiben geteilt.", L"Неизвестными персонажами могут управлять все игроки."},
     {L"Kampfzuweisung nach Charakter-ID. * = im aktuellen Kampfteam. Ist der Spieler getrennt, übernimmt der Gastgeber. Alle Spieler = geteilt.", L"Игрок закреплён за персонажем. * — в отряде. При отключении игрока его заменяет ведущий. «Все игроки» — общее управление."},
     {L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell).", L"На карте управляет только ведущий. В меню и при неопределённом состоянии управление общее (экспериментально)."},
-    {L"Lokaler Koop mit XInput und PlayStation-HID. Charaktere können Spielern im Kampf zugewiesen werden.", L"Играйте вместе с геймпадами XInput или PlayStation HID. Назначьте каждому игроку персонажей для боя."},
+    {L"Experimenteller lokaler Koop mit XInput und PlayStation-HID. Weise den Spielern Charaktere für den Kampf zu.", L"Экспериментальный режим для геймпадов XInput и PlayStation HID. Назначьте игрокам персонажей для боя."},
     {L"Reserviert 2 bis 4 Spielerplätze nach Verbindungsreihenfolge. Der erste verbundene reservierte Spieler ist Gastgeber.", L"От 2 до 4 мест в порядке подключения. Ведущий — первый подключённый игрок в списке."},
-    {L"R2 / RT: Erkennen", L"R2 / RT: Найти"},
+    {L"R2/RT: Erkennen", L"R2/RT: Найти"},
     {L"Getrennt", L"Откл."},
     {L" ms", L" мс"},
     {L"Yuki", L"Юки"},
@@ -638,9 +639,9 @@ static const wchar_t* const COOP_FR[][2] = {
     {L"SPIELER", L"JOUEURS"},
     {L"KAMPF", L"COMBAT"},
     {L"ZUGHINWEISE", L"ALERTES"},
-    {L"Lokaler Koop (experimentell)", L"Coop locale (expérimentale)"},
+    {L"Lokaler Koop", L"Coop locale"},
     {L"Spieleranzahl", L"Nombre de joueurs"},
-    {L"Erkundungssteuerung", L"Exploration"},
+    {L"Erkundung", L"Exploration"},
     {L"Nur Gastgeber", L"Hôte uniquement"},
     {L"Alle Spieler", L"Tous les joueurs"},
     {L"Spieler 1", L"Joueur 1"},
@@ -660,24 +661,24 @@ static const wchar_t* const COOP_FR[][2] = {
     {L"Standardname", L"Nom par défaut"},
     {L"Enter/Kreuz: Namen bearbeiten. Tastatur: bis zu 16 Zeichen. Leerer Name = Standard.", L"Entrée ou Croix pour modifier le nom au clavier (16 caractères max.). Laissez le champ vide pour rétablir le nom par défaut."},
     {L"Namen eingeben (max. 16 Zeichen). Enter: speichern. Esc: abbrechen. Entf: löschen.", L"Saisissez un nom (16 caractères max.). Entrée pour enregistrer, Échap pour annuler, Suppr pour effacer."},
-    {L"Zuganzeige", L"Indicateur de tour"},
+    {L"Zuganzeige", L"Afficher le tour"},
     {L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration.", L"Affiche le joueur qui choisit la commande en combat, même si les vibrations sont désactivées."},
     {L"Gastgeber", L"Hôte"},
     {L"Tastatur", L"Clavier"},
-    {L"Unbekannter Charakter", L"Personnage inconnu"},
-    {L"Zugvibration", L"Vibration en début de tour"},
+    {L"Unbekannt", L"Inconnu"},
+    {L"Zugvibration", L"Vibration du tour"},
     {L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration.", L"La manette vibre au début du choix des commandes. Activez aussi les vibrations dans les réglages généraux."},
-    {L"Zugvibration Stärke", L"Intensité de la vibration"},
+    {L"Vibrationsstärke", L"Intensité"},
     {L"Stärke des kurzen Hinweises: 10 bis 100 Prozent.", L"Réglez l’intensité de la vibration de début de tour de 10 à 100 %."},
-    {L"Zugvibration Dauer", L"Durée de la vibration"},
+    {L"Vibrationsdauer", L"Durée"},
     {L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden.", L"Choisissez une durée de 100, 200, 300 ou 500 millisecondes."},
     {L"Kampf: Unbekannt", L"Combat : Inconnu"},
     {L"Unbekannte Charaktere bleiben geteilt.", L"Tous les joueurs peuvent contrôler les personnages inconnus."},
     {L"Kampfzuweisung nach Charakter-ID. * = im aktuellen Kampfteam. Ist der Spieler getrennt, übernimmt der Gastgeber. Alle Spieler = geteilt.", L"* indique un membre du groupe. L’hôte remplace un joueur déconnecté. « Tous les joueurs » partage les commandes."},
     {L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell).", L"Seul l’hôte dirige l’exploration. Tous les joueurs gardent la main dans les menus et en cas de doute (expérimental)."},
-    {L"Lokaler Koop mit XInput und PlayStation-HID. Charaktere können Spielern im Kampf zugewiesen werden.", L"Jouez à plusieurs avec des manettes XInput ou PlayStation HID. Attribuez les personnages aux joueurs pour les combats."},
+    {L"Experimenteller lokaler Koop mit XInput und PlayStation-HID. Weise den Spielern Charaktere für den Kampf zu.", L"Mode expérimental avec manettes XInput ou PlayStation HID. Attribuez les personnages aux joueurs pour les combats."},
     {L"Reserviert 2 bis 4 Spielerplätze nach Verbindungsreihenfolge. Der erste verbundene reservierte Spieler ist Gastgeber.", L"De 2 à 4 places sont réservées par ordre de connexion. Le premier joueur connecté dans la liste est l’hôte."},
-    {L"R2 / RT: Erkennen", L"R2 / RT : Repérer"},
+    {L"R2/RT: Erkennen", L"R2/RT : Repérer"},
     {L"Getrennt", L"Déco."},
     {L" ms", L" ms"},
     {L"Yuki", L"Yuki"},
@@ -692,40 +693,108 @@ static const wchar_t* const COOP_FR[][2] = {
     {L"L1/R1 oder Q/E: Reiter    ↑↓ Auswahl    ←→ ändern    Kreuz/Enter: auswählen    Kreis/Esc/F1: schließen", L"L1/R1 ou Q/E   Onglets     ↑↓ Choisir    ←→ Modifier    Croix/Entrée Valider    Rond/Échap/F1 Fermer"},
 };
 
+static const wchar_t* const COOP_ES[][2] = {
+    {L"Mehrspieler", L"Multijugador"},
+    {L"PARTIE", L"AJUSTES"},
+    {L"SPIELER", L"JUGADORES"},
+    {L"KAMPF", L"COMBATE"},
+    {L"ZUGHINWEISE", L"AVISOS"},
+    {L"Lokaler Koop", L"Cooperativo local"},
+    {L"Spieleranzahl", L"N.º de jugadores"},
+    {L"Erkundung", L"Exploración"},
+    {L"Nur Gastgeber", L"Solo el anfitrión"},
+    {L"Alle Spieler", L"Todos"},
+    {L"Spieler 1", L"Jugador 1"},
+    {L"Spieler 2", L"Jugador 2"},
+    {L"Spieler 3", L"Jugador 3"},
+    {L"Spieler 4", L"Jugador 4"},
+    {L"Kampf: Yuki", L"Combate: Yuki"},
+    {L"Kampf: Alfina", L"Combate: Alfina"},
+    {L"Kampf: Miranda", L"Combate: Miranda"},
+    {L"Kampf: Alonso", L"Combate: Alonso"},
+    {L"Kampf: Ulf", L"Combate: Ulf"},
+    {L"Kampf: Dahna", L"Combate: Dahna"},
+    {L"Spieler 1: Name", L"Nombre jugador 1"},
+    {L"Spieler 2: Name", L"Nombre jugador 2"},
+    {L"Spieler 3: Name", L"Nombre jugador 3"},
+    {L"Spieler 4: Name", L"Nombre jugador 4"},
+    {L"Standardname", L"Predeterminado"},
+    {L"Enter/Kreuz: Namen bearbeiten. Tastatur: bis zu 16 Zeichen. Leerer Name = Standard.", L"Pulsa Intro o Cruz para editar el nombre con el teclado (máx. 16 caracteres). Déjalo vacío para usar el predeterminado."},
+    {L"Namen eingeben (max. 16 Zeichen). Enter: speichern. Esc: abbrechen. Entf: löschen.", L"Escribe un nombre (máx. 16 caracteres). Intro para guardar, Esc para cancelar y Supr para borrar."},
+    {L"Zuganzeige", L"Mostrar turno"},
+    {L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration.", L"Muestra quién elige la acción en combate, aunque la vibración esté desactivada."},
+    {L"Gastgeber", L"Anfitrión"},
+    {L"Tastatur", L"Teclado"},
+    {L"Unbekannt", L"Desconocido"},
+    {L"Zugvibration", L"Vibración"},
+    {L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration.", L"El mando vibra al empezar la selección de comandos. Activa también la vibración en los ajustes generales."},
+    {L"Vibrationsstärke", L"Intensidad"},
+    {L"Stärke des kurzen Hinweises: 10 bis 100 Prozent.", L"Ajusta la intensidad de la vibración al inicio del turno del 10 al 100 %."},
+    {L"Vibrationsdauer", L"Duración"},
+    {L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden.", L"Elige cuánto dura la vibración al inicio del turno (100, 200, 300 o 500 ms)."},
+    {L"Kampf: Unbekannt", L"Combate: Otro"},
+    {L"Unbekannte Charaktere bleiben geteilt.", L"Todos pueden controlar a los personajes desconocidos."},
+    {L"Kampfzuweisung nach Charakter-ID. * = im aktuellen Kampfteam. Ist der Spieler getrennt, übernimmt der Gastgeber. Alle Spieler = geteilt.", L"El asterisco indica quién está en el grupo. Si un jugador se desconecta, el anfitrión toma el control. «Todos» permite compartirlo."},
+    {L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell).", L"Solo el anfitrión controla la exploración. El control se comparte en los menús y en situaciones no reconocidas."},
+    {L"Experimenteller lokaler Koop mit XInput und PlayStation-HID. Weise den Spielern Charaktere für den Kampf zu.", L"Modo experimental para mandos XInput y PlayStation HID. Asigna personajes a los jugadores para los combates."},
+    {L"Reserviert 2 bis 4 Spielerplätze nach Verbindungsreihenfolge. Der erste verbundene reservierte Spieler ist Gastgeber.", L"Se reservan de 2 a 4 plazas por orden de conexión. El primer jugador conectado de la lista es el anfitrión."},
+    {L"R2/RT: Erkennen", L"R2/RT: Localizar"},
+    {L"Getrennt", L"Desc."},
+    {L" ms", L" ms"},
+    {L"Yuki", L"Yuki"},
+    {L"Alfina", L"Alfina"},
+    {L"Miranda", L"Miranda"},
+    {L"Alonso", L"Alonso"},
+    {L"Ulf", L"Ulf"},
+    {L"Dahna", L"Dahna"},
+    {L"An", L"Activado"},
+    {L"Aus", L"Desactivado"},
+    {L"Einstellungen", L"Ajustes"},
+    {L"L1/R1 oder Q/E: Reiter    ↑↓ Auswahl    ←→ ändern    Kreuz/Enter: auswählen    Kreis/Esc/F1: schließen", L"L1/R1 o Q/E Pestañas    ↑↓ Elegir    ←→ Cambiar    Cruz/Intro Aceptar    Círculo/Esc/F1 Cerrar"},
+};
+
 bool ui_german() { return config().language == "de"; }
 
-const wchar_t* tr(const wchar_t* de) {
-    if (!de || ui_german()) return de;
-    if (config().language == "ru") {
-        static const std::unordered_map<std::wstring, const wchar_t*> ru = [] {
-            std::unordered_map<std::wstring, const wchar_t*> m;
-            for (auto& t : TEXTS_RU) m[t[0]] = t[1];
-            return m;
-        }();
+using Translations = std::unordered_map<std::wstring, const wchar_t*>;
+
+template<size_t N>
+static Translations make_translations(const wchar_t* const (&rows)[N][2]) {
+    Translations result;
+    for (auto& row : rows) result[row[0]] = row[1];
+    return result;
+}
+
+static const wchar_t* translated(const wchar_t* de, const std::string& language) {
+    if (!de || language == "de") return de;
+    if (language == "ru") {
+        static const auto ru = make_translations(TEXTS_RU);
         auto it = ru.find(de);
         if (it != ru.end()) return it->second;
     }
-    static const std::unordered_map<std::wstring, const wchar_t*> map = [] {
-        std::unordered_map<std::wstring, const wchar_t*> m;
-        for (auto& t : TEXTS) m[t[0]] = t[1];
-        return m;
-    }();
-    auto it = map.find(de);
-    return it == map.end() ? de : it->second;
+    static const auto en = make_translations(TEXTS);
+    auto it = en.find(de);
+    return it == en.end() ? de : it->second;
 }
 
+const wchar_t* tr(const wchar_t* de) { return translated(de, config().language); }
 std::wstring tr(const std::wstring& de) { return tr(de.c_str()); }
 
-// Limit French overrides of shared labels to the multiplayer tab and turn HUD.
+// The co-op interface can be translated even without a game text pack.
+const std::string& coop_language() {
+    const auto& c = config();
+    return c.coop_language == "auto" ? c.language : c.coop_language;
+}
+
 const wchar_t* coop_tr(const wchar_t* de) {
-    if (!de || config().language != "fr") return tr(de);
-    static const std::unordered_map<std::wstring, const wchar_t*> fr = [] {
-        std::unordered_map<std::wstring, const wchar_t*> m;
-        for (auto& t : COOP_FR) m[t[0]] = t[1];
-        return m;
-    }();
-    auto it = fr.find(de);
-    return it == fr.end() ? tr(de) : it->second;
+    const auto& lang = coop_language();
+    if (de && (lang == "fr" || lang == "es")) {
+        static const auto fr = make_translations(COOP_FR);
+        static const auto es = make_translations(COOP_ES);
+        const auto& table = lang == "es" ? es : fr;
+        auto it = table.find(de);
+        if (it != table.end()) return it->second;
+    }
+    return translated(de, lang);
 }
 
 // "en" and every lang\<code>.tsv (a two-letter code) next to the executable

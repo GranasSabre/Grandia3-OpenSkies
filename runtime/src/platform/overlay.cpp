@@ -231,12 +231,12 @@ void build_items() {
                            overlay_set_open(false);
                            open_settings(main_hwnd());
                        }});
-    g_items.push_back({nullptr, [] { return std::wstring(coop_tr(L"Mehrspieler")); }, nullptr, true});
+    g_items.push_back({nullptr, [] { return std::wstring(L"Mehrspieler"); }, nullptr, true});
     size_t group_start = g_items.size();
     auto finish_group = [&](int id) {
         while (group_start < g_items.size()) g_items[group_start++].group = id;
     };
-    g_items.push_back({L"Lokaler Koop (experimentell)", [] { return onoff(coop_enabled(coop_mode())); },
+    g_items.push_back({L"Lokaler Koop", [] { return onoff(coop_enabled(coop_mode())); },
                        [](int) { const auto m = coop_mode(); set_coop_mode(!coop_enabled(m), coop_players(m)); }});
     // Only the switch stays selectable when co-op is off.
     finish_group(1);
@@ -245,7 +245,7 @@ void build_items() {
                            [](int dir) { const auto m = coop_mode(); int n = coop_players(m) + (dir < 0 ? -1 : 1);
                                          set_coop_mode(coop_enabled(m), n < 2 ? 4 : n > 4 ? 2 : n); }});
         // F1 navigation is unchanged; only game pad routing is filtered.
-        g_items.push_back({L"Erkundungssteuerung", [] { return std::wstring(coop_tr(coop_host_only() ? L"Nur Gastgeber" : L"Alle Spieler")); },
+        g_items.push_back({L"Erkundung", [] { return std::wstring(coop_tr(coop_host_only() ? L"Nur Gastgeber" : L"Alle Spieler")); },
                            [](int) { set_coop_host_only(!coop_host_only()); }});
         finish_group(1);
         // Names follow configured seats, including offline players.
@@ -289,9 +289,9 @@ void build_items() {
                            [](int) { set_coop_turn_indicator(!coop_turn_indicator_enabled()); }});
         g_items.push_back({L"Zugvibration", [] { return onoff(coop_turn_vibration()); },
                            [](int) { set_coop_turn_vibration(!coop_turn_vibration()); }});
-        g_items.push_back({L"Zugvibration Stärke", [] { return std::to_wstring(coop_turn_strength())+L" %"; },
+        g_items.push_back({L"Vibrationsstärke", [] { return std::to_wstring(coop_turn_strength())+L" %"; },
                            [](int dir) { int n=coop_turn_strength()+(dir<0?-10:10); set_coop_turn_strength(n<10?100:n>100?10:n); }});
-        g_items.push_back({L"Zugvibration Dauer", [] { return std::to_wstring(coop_turn_duration())+coop_tr(L" ms"); },
+        g_items.push_back({L"Vibrationsdauer", [] { return std::to_wstring(coop_turn_duration())+coop_tr(L" ms"); },
                            [](int dir) { static constexpr int values[]={100,200,300,500}; int i=0;
                                for (;i<3 && values[i]!=coop_turn_duration();++i) {}
                                set_coop_turn_duration(values[(i+(dir<0?3:1))%4]); }});
@@ -346,11 +346,11 @@ const wchar_t* item_help(const wchar_t* label) {
     static const wchar_t* const H[][2] = {
         {L"Zuganzeige", L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration."},
         {L"Zugvibration", L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration."},
-        {L"Zugvibration Stärke", L"Stärke des kurzen Hinweises: 10 bis 100 Prozent."},
-        {L"Zugvibration Dauer", L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden."},
-        {L"Lokaler Koop (experimentell)", L"Lokaler Koop mit XInput und PlayStation-HID. Charaktere können Spielern im Kampf zugewiesen werden."},
+        {L"Vibrationsstärke", L"Stärke des kurzen Hinweises: 10 bis 100 Prozent."},
+        {L"Vibrationsdauer", L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden."},
+        {L"Lokaler Koop", L"Experimenteller lokaler Koop mit XInput und PlayStation-HID. Weise den Spielern Charaktere für den Kampf zu."},
         {L"Spieleranzahl", L"Reserviert 2 bis 4 Spielerplätze nach Verbindungsreihenfolge. Der erste verbundene reservierte Spieler ist Gastgeber."},
-        {L"Erkundungssteuerung", L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell)."},
+        {L"Erkundung", L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell)."},
         {L"Slot", L"Wähle einen von 10 Plätzen. „Auto“ wird nach jedem Kartenwechsel von selbst beschrieben."},
         {L"Savestate speichern (F5, Back+R1)", L"Speichert genau diese Stelle im gewählten Slot."},
         {L"Savestate laden (F9, Back+L1)", L"Lädt den gewählten Slot. Nicht gespeicherter Fortschritt geht verloren."},
@@ -661,7 +661,10 @@ void render_locked() {
     GetTextExtentPoint32W(dc, title.c_str(), (int)title.size(), &tsz);
     RECT title_r{S(16), S(6), S(16) + tsz.cx + S(56), S(58)};
     std::vector<std::wstring> names;
-    for (auto& it : g_items) if (it.header) names.push_back(platform::tr(it.value()));
+    for (auto& it : g_items) if (it.header) {
+        const auto key = it.value();
+        names.emplace_back(key == L"Mehrspieler" ? coop_tr(key.c_str()) : platform::tr(key.c_str()));
+    }
     SelectObject(dc, ftab);
     std::vector<int> wd(names.size());
     int total = 0;
@@ -813,7 +816,7 @@ void render_locked() {
     if (seats) {
         SelectObject(dc, fsmall);
         RECT hint{strip_x-S(192),S(8),strip_x-S(14),S(56)};
-        glow_text(dc,coop_tr(L"R2 / RT: Erkennen"),hint,
+        glow_text(dc,coop_tr(L"R2/RT: Erkennen"),hint,
                   DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS,RGB(255,244,204),RGB(8,14,30),S(2));
         for (int seat=0;seat<seats;++seat) {
             const unsigned state=seat_state(seat);
@@ -1287,7 +1290,7 @@ bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
     static unsigned for_names=0;
     static std::string for_language;
     const unsigned names_revision=coop_player_name_revision();
-    if (target_h!=for_h || tag!=for_tag || selected!=for_player || fallback!=for_fallback || names_revision!=for_names || for_language!=config().language || px.empty()) {
+    if (target_h!=for_h || tag!=for_tag || selected!=for_player || fallback!=for_fallback || names_revision!=for_names || for_language!=coop_language() || px.empty()) {
         const double s=std::min(5.0,ui_scale(target_h,860.0));
         const int W=std::max(1,int(250*s)), H=std::max(1,int(62*s));
         BITMAPINFO bi{};
@@ -1326,7 +1329,7 @@ bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
         DrawTextW(dc,line.c_str(),-1,&r1,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
         SelectObject(dc,f2); SetTextColor(dc,RGB(233,236,243));
         const auto* name=coop_turn_indicator::name(tag);
-        std::wstring character=coop_tr(name ? name : L"Unbekannter Charakter");
+        std::wstring character=coop_tr(name ? name : L"Unbekannt");
         RECT r2{int(14*s),int(33*s),W-int(8*s),H-int(3*s)};
         DrawTextW(dc,character.c_str(),-1,&r2,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
         GdiFlush();
@@ -1336,7 +1339,7 @@ bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
         if (oldfont && oldfont!=HGDI_ERROR) SelectObject(dc,oldfont);
         SelectObject(dc,oldbm); DeleteObject(bm); DeleteDC(dc); DeleteObject(f1); DeleteObject(f2);
         bw=W; bh=H; for_h=target_h; for_tag=tag; for_player=selected; for_fallback=fallback; for_names=names_revision;
-        for_language=config().language;
+        for_language=coop_language();
         ++cached_version;
     }
     if (version!=cached_version || out.size()!=px.size()) out=px;
