@@ -1872,7 +1872,202 @@ static bool menu_transition_in_frame = false;
 struct HudSpan { int x0 = 1 << 30, x1 = -(1 << 30), width = 0, y0 = 1 << 30, y1 = -(1 << 30), n = 0; };
 static std::unordered_map<u32, HudSpan> g_hud_span;  // this frame: x range of the 2D pieces per texture
 static std::unordered_set<u32> g_hud_fullwidth;       // textures whose pieces spanned the width last frame
+
+// Edge-anchored HUD elements use separate batch and scissor modes.
+static constexpr int kLeftHud = 5;
+static constexpr int kRightHud = 6;
+static constexpr int kTutorialMask = 7;
+
+// Match the visible IP dial inset. Convert native pixels to GS 12.4 units.
+static int orbInsetAdjustment(float scale) {
+    return scale < 0.99999f ? (int)lrintf(17.f * scale * 16.f) : 0;
+}
+static bool damagePercentGlyph(int tw, int th, int l, int t, int r, int b) {
+    // The damage readout shares the ORB corner. Keep its three digit
+    // slots and percent sign in the same coordinate system as the bar.
+    if (tw != 8 || th != 8 || t != 14*16) return false;
+    const bool digit = (l == 451*16 || l == 460*16 || l == 469*16) &&
+                       r-l == 10*16 && b-t == 9*16;
+    const bool percent = l == 479*16 && r-l == 13*16 && b-t == 10*16;
+    return digit || percent;
+}
+// Damage totals and combo counts overlap the ORB region. Match glyph
+// dimensions in GS 12.4 units, including the shadow and vertical animation.
+static bool damageCounterPiece(int tw, int th, int l, int t, int r, int b) {
+    if (tw != 8) return false;
+    const int w = r-l, h = b-t;
+    if (th == 7) {
+        const bool total = (b == 26*16 || b == 28*16) && h == 295 &&
+                           w >= 7*16 && w <= 18*16;
+        const bool hits = l >= 6800 && l <= 7360 && w == 479 && h == 39*16 &&
+                          t >= 26*16 && t <= 34*16;
+        return total || hits;
+    }
+    if (th != 8) return false;
+    const bool label = l >= 450*16 && l <= 485*16 && w == 26*16 && h == 15*16 &&
+                       t >= 48*16 && t <= 56*16;
+    const bool accent = (l == 7397 && t == 254 && w == 604 && h == 268) ||
+                        (l == 7212 && t == 829 && w == 806 && h == 358) ||
+                        (l == 7048 && t == 96 && w == 1008 && h == 352);
+    return label || accent;
+}
+static bool orbPiece(int l, int t, int r, int b) {
+    // Native ORB spans roughly (434,12)..(484,72). Allow a halo and edge motion.
+    return l >= 414*16 && r <= 540*16 && t >= -68*16 && b <= 96*16 &&
+           l < 512*16 && b > 0 && r-l <= 96*16 && b-t <= 104*16;
+}
+// A rotated quad's two triangles share a diagonal, not a bounding box.
+static bool leftHudQuad(const Vertex* v, int n, int x, int y, int lo, int hi) {
+    for (int i = 0; i < n; ++i) {
+        for (int j = i + 1; j < n; ++j) {
+            const int mx = v[i].x + v[j].x - 32*x;
+            const int my = v[i].y + v[j].y - 32*y;
+            if (mx < -64 || mx > 64 || my < -64 || my > 64) continue;
+            const long long dx = v[i].x - v[j].x, dy = v[i].y - v[j].y;
+            const auto d = dx*dx + dy*dy;
+            if (d >= lo*lo*256 && d <= hi*hi*256) return true;
+        }
+    }
+    return false;
+}
+// The map rotates, scales and slides during its entrance. Both halves
+// are right isosceles triangles with the same diagonal midpoint.
+static bool isZoneMap(const Vertex* v, int n, int tw, int th) {
+    // Match the shared diagonal of both triangles, including rectangular maps.
+    if (n != 3 || tw < 6 || tw > 9 || th < 6 || th > 9) return false;
+    for (int i = 0; i < 3; ++i) {
+        const auto& a = v[(i+1)%3];
+        const auto& b = v[(i+2)%3];
+        const int x = a.x + b.x, y = a.y + b.y;
+        if (x < 12*32 || x > 112*32 || y < 300*32 || y > 416*32) continue;
+        const long long ax = a.x-v[i].x, ay = a.y-v[i].y;
+        const long long bx = b.x-v[i].x, by = b.y-v[i].y;
+        const auto u = ax*ax + ay*ay, w = bx*bx + by*by;
+        if (u < 48*48*256 || w < 48*48*256 || u > 344*344*256 || w > 344*344*256) continue;
+        if (u+w < 120*120*256 || u > 5*w || w > 5*u) continue;
+        const auto dot = ax*bx + ay*by;
+        if (100*dot <= u+w && -100*dot <= u+w) return true;
+    }
+    return false;
+}
+static bool isMapTriangle(const Vertex* v, int n) {
+    if (n != 3) return false;
+    for (int i = 0; i < 3; ++i) {
+        const Vertex& a = v[(i+1)%3];
+        const Vertex& b = v[(i+2)%3];
+        const int x = a.x + b.x, y = a.y + b.y;
+        if (x < -16*32 || x > 80*32 || y < 312*32 || y > 410*32) continue;
+        const long long ax = a.x-v[i].x, ay = a.y-v[i].y;
+        const long long bx = b.x-v[i].x, by = b.y-v[i].y;
+        const auto u = ax*ax + ay*ay, w = bx*bx + by*by;
+        if (u < 64*64*256 || u > 176*176*256) continue;
+        const auto dot = ax*bx + ay*by;
+        if (100*(u-w) <= 2*u && 100*(w-u) <= 2*u &&
+            100*dot <= u && -100*dot <= u) return true;
+    }
+    return false;
+}
+// Track the IP gauge relative to its moving background, in GS 12.4 units.
+struct GaugeAnchor {
+    int page = -1, x = 0, y = 0, w = 0, h = 0;
+};
+static GaugeAnchor gaugeNow, gaugeLast;
+static bool gaugePiece(int page, int tw, int th, int l, int t, int r, int b) {
+    const int w = r-l, h = b-t;
+    const bool atlas = tw == 7 && th == 7;
+    // Native background is 102 by 128. Accept translation and uniform scaling.
+    if (atlas && w >= 32*16 && w <= 108*16 && h >= 40*16 && h <= 134*16 &&
+        l >= -110*16 && l <= 64*16 && t >= -136*16 && t <= 72*16 &&
+        h*102-w*128 >= -180*16 && h*102-w*128 <= 180*16 &&
+        (gaugeNow.page < 0 || gaugeNow.page == page)) {
+        gaugeNow = {page,l,t,w,h};
+        return true;
+    }
+    const auto& g = gaugeNow.page >= 0 ? gaugeNow : gaugeLast;
+    if (g.page < 0) return false;
+    const int delta = (page-g.page+16384) & 16383;
+    const int x = (l+r-2*g.x)*51/g.w;
+    const int y = (t+b-2*g.y)*64/g.h;
+    // Command selection relocates the portrait atlases. Their draw area
+    // remains local to the dial even when the same atlas draws menu items.
+    if (atlas && page != 0x3fff) {
+        const bool local = x >= -14 && x <= 128 && y >= -20 && y <= 148 &&
+                           w <= 150*16 && h <= 152*16;
+        const bool extension = (delta == 96 || delta == 192 || delta == 384 ||
+                                delta == 480 || delta == 0x4000-0x2a0 ||
+                                delta == 0x4000-0x240) &&
+                               x >= 0 && x <= 205 && y >= -20 && y <= 144 &&
+                               r <= g.x + 212*16 && b <= g.y + 150*16;
+        return local || extension;
+    }
+    // Allow the COM lettering to expand during the action flash.
+    if (tw == 6 && th == 3)
+        return x >= -8 && x <= 120 && y >= 52 && y <= 158 &&
+               w <= 140*16 && h <= 100*16;
+    return tw == 8 && th == 8 && x >= 61 && x <= 73 && y >= 106 && y <= 118 &&
+           w <= 28*16 && h <= 24*16;
+}
+// Track map bounds before widescreen correction, in GS 12.4 coordinates.
+struct MapBounds {
+    int left = 1<<30, top = 1<<30, right = -(1<<30), bottom = -(1<<30);
+    void include(int l, int t, int r, int b) {
+        left = std::min(left,l);
+        top = std::min(top,t);
+        right = std::max(right,r);
+        bottom = std::max(bottom,b);
+    }
+    bool overlaps(int l, int t, int r, int b) const {
+        constexpr int pad = 16*16; // allow icons straddling a map edge
+        return r >= left-pad && l <= right+pad && b >= top-pad && t <= bottom+pad;
+    }
+};
+static MapBounds mapBounds, previousMapBounds;
+// Tutorial overlay: the left panel, right panel and spotlight share a
+// horizontal band. The full-width top and bottom panels stay untouched.
+struct TutorialBand {
+    int page=-1, top=0, bottom=0, remaining=0;
+    float leftWeight = 0.f, focusOffset = 0.f;
+    bool match(int tex, int x0, int x1, int x2, int lo, int hi) {
+        if (hi <= lo) return 0;
+        if (remaining && page==tex && top==lo && bottom==hi) {
+            --remaining;
+            return true;
+        }
+        remaining=0;
+        if (x0!=0 || x2!=0 || x1>=512*16 || hi-lo<24*16) return 0;
+        page=tex; top=lo; bottom=hi; remaining=5;
+        // The IP dial and its portraits are above the command wheel.
+        // Follow the game's zoom, without a timer or a previous-frame latch.
+        const float cy = (lo+hi)/32.f, height = (hi-lo)/16.f;
+        auto ramp = [](float t) {
+            t = std::max(0.f,std::min(1.f,t));
+            return t*t*(3.f-2.f*t);
+        };
+        const float targetY = cy - 0.16f*std::max(0.f,height-160.f);
+        leftWeight = ramp((126.f-targetY)/16.f) * ramp((224.f-cy)/114.f)
+                   * ramp((140.f-x1/16.f)/40.f);
+        // Only the small portrait moves left. Preserve the dial and COM endpoints.
+        const float portrait = ramp((160.f-height)/112.f);
+        const float towardCom = ramp((targetY-80.f)/28.f);
+        focusOffset = 6.f*towardCom - 5.f*portrait*(1.f-towardCom);
+        return true;
+    }
+};
+static TutorialBand tutorialBand;
+static int tutorialBandX(int x, float hf) {
+    // Shared vertices must have identical positions regardless of winding.
+    // Only the two native viewport edges stay fixed.
+    if (x==0 || x==512*16) return x;
+    const int dx = (int)lrintf(tutorialBand.leftWeight * (int)lrintf(256.f*(1.f-hf))*16.f);
+    const int offset = (int)lrintf(tutorialBand.focusOffset * hf * 16.f);
+    return 4096 + (int)lrintf((x-4096)*hf) - dx + offset;
+}
 static void hud_frame_end() {
+    tutorialBand = {};
+    previousMapBounds = mapBounds;
+    mapBounds = {};
+    gaugeLast = gaugeNow;
+    gaugeNow = {};
     static int log_frames = 0;
     if (g_hud_log_at > 0 && host_time_sec() >= g_hud_log_at) { g_hud_log_at = host_time_sec() + 3.0; log_frames = 1; }
     if (log_frames > 0) {
@@ -1891,7 +2086,7 @@ static void hud_frame_end() {
     menu_transition_in_frame = false;
     g_hud_span.clear();
 }
-// returns 0 = not narrowed, 1 = narrowed, 2 = narrowed with the edges pinned to the frame edges
+// 0 leaves geometry unchanged, 1 centers it, 2 pins the edges. Named modes select specialized clipping.
 static int hud_transform(const DrawState& ds, int prim, const Vertex* v, Vertex* out, bool menu_motion) {
     const platform::Config& cfg = platform::config();
     if (!cfg.widescreen_hack || !cfg.hud_fix) return false;
@@ -1911,6 +2106,19 @@ static int hud_transform(const DrawState& ds, int prim, const Vertex* v, Vertex*
         maxy = std::max(maxy, v[i].y);
     }
     int width = (int)ds.fbw * 64;
+    if (width==512 && prim==3 && ds.tme && ds.tw==6 && ds.th==6 &&
+        !menu_motion && v[0].r==0 && v[0].g==0 && v[0].b==0 &&
+        (gaugeNow.page>=0 || gaugeLast.page>=0)) {
+        const float scale = platform::hud_factor();
+        if (scale < 0.99999f &&
+            tutorialBand.match(ds.tbp, v[0].x, v[1].x, v[2].x, miny, maxy)) {
+            for (int i=0; i<3; ++i) {
+                out[i]=v[i];
+                out[i].x=tutorialBandX(v[i].x,scale);
+            }
+            return kTutorialMask;
+        }
+    }
     if (maxx - minx >= (width - 24) * 16) return false;  // full-width layer
     // full-height strips: clears and backgrounds drawn in columns
     if (maxy - miny >= 400 * 16) return false;
@@ -1939,6 +2147,32 @@ static int hud_transform(const DrawState& ds, int prim, const Vertex* v, Vertex*
         out[i].x = cx + (int)lrintf((v[i].x - cx) * hf);
     }
     st_hud++;
+    if (width == 512 && hf < 0.99999f && ds.tme) {
+        const bool atlas = ds.tw == 7 && ds.th == 7;
+        const bool mapLayer = (atlas && (isMapTriangle(v, n) || leftHudQuad(v, n, 56, 358, 112, 248))) ||
+            (!pin_edges && isZoneMap(v, n, ds.tw, ds.th));
+        if (mapLayer) mapBounds.include(minx, miny, maxx, maxy);
+        const bool marker = ds.tw == 6 && ds.th == 4 && (
+            (minx >= -28*16 && maxx <= 140*16 && miny >= 273*16 && maxy <= 442*16) ||
+            (maxx-minx <= 64*16 && maxy-miny <= 64*16 &&
+             (mapBounds.overlaps(minx,miny,maxx,maxy) ||
+              previousMapBounds.overlaps(minx,miny,maxx,maxy))));
+        const bool map = mapLayer || marker;
+        const bool gauge = !map && !menu_motion && !pin_edges && (!black || gaugeNow.page >= 0) &&
+            gaugePiece(ds.tbp & 16383, ds.tw, ds.th, minx, miny, maxx, maxy);
+        const bool orb = !menu_motion && !pin_edges &&
+            (gaugeNow.page >= 0 || gaugeLast.page >= 0) &&
+            orbPiece(minx, miny, maxx, maxy) &&
+            !damagePercentGlyph(ds.tw, ds.th, minx, miny, maxx, maxy) &&
+            !damageCounterPiece(ds.tw, ds.th, minx, miny, maxx, maxy);
+        if (map || gauge || orb) {
+            const int shift = (int)lrintf(width * 0.5f * (1.f - hf));
+            const int dx = orb ? shift * 16 + orbInsetAdjustment(hf) : -shift * 16;
+            for (int i = 0; i < n; ++i)
+                out[i].x = cx + (int)lrintf((v[i].x - cx) * hf) + dx;
+            return orb ? kRightHud : kLeftHud;
+        }
+    }
     return pin_edges ? 2 : 1;
 }
 
@@ -1996,7 +2230,7 @@ static bool prim_overwrites(const DrawState& ds) {
 }
 
 extern "C" int gr3_menu_transition_active();
-void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
+static void submitDraw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
     st_draws++;
     Vertex hv[3];
     // Use one motion snapshot for geometry and scissor selection.
@@ -2058,6 +2292,19 @@ void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
                 g_bds.scax1 = (int)ceilf(cx + (ds.scax1 + 1 - cx) * hf) - 1;
             }
             // Widen viewport edges, not interior clipping boundaries.
+            if (hud == kRightHud) {
+                const float scale = platform::hud_factor();
+                const float offset = orbInsetAdjustment(scale) / 16.f;
+                const int left = width - (int)ceilf((width - ds.scax0) * scale - offset);
+                const int right = width - 1 - (int)floorf((width - 1 - ds.scax1) * scale - offset);
+                g_bds.scax0 = std::min(width - 1, left);
+                g_bds.scax1 = std::min(width - 1, right);
+            }
+            if (hud == kLeftHud) {
+                const float scale = platform::hud_factor();
+                g_bds.scax0 = (int)floorf(ds.scax0 * scale);
+                g_bds.scax1 = (int)ceilf((ds.scax1 + 1) * scale) - 1;
+            }
             if (hud == kMenuTransitionHud) {
                 if (ds.scax0 == 0) g_bds.scax0 = 0;
                 if (ds.scax1 == width - 1) g_bds.scax1 = width - 1;
@@ -2152,9 +2399,69 @@ void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
 }
 
 // ---------------------------------------------------------------------------
+// With stretched UI the spotlight follows the original target center.
+// Wait for the six triangles to measure the opening, including non-square
+// command windows. Leave the top and bottom panels and all text untouched.
+struct WideMaskPiece { DrawState ds; u32 id; Vertex v[3]; };
+static WideMaskPiece wideMask[6];
+static int wideCount = 0;
+static void drainWideMask() {
+    const int count = wideCount;
+    wideCount = 0;
+    if (count == 6) {
+        int edges[2] = {}, n = 0, zeros = 0, ends = 0;
+        for (const auto& p : wideMask) for (const auto& v : p.v) {
+            if (v.x == 0) { ++zeros; continue; }
+            if (v.x == 8192) { ++ends; continue; }
+            if (n && edges[0]==v.x) continue;
+            if (n>=2 && edges[1]==v.x) continue;
+            if (n<2) edges[n]=v.x;
+            ++n;
+        }
+        if (n==2 && zeros==3 && ends==3) {
+            const float scale = platform::hud_factor();
+            const float center = (edges[0]+edges[1])*0.5f;
+            // Command icons remain projected toward the screen center even
+            // when HUD correction is off. The IP dial stays in stretched UI space.
+            const auto& first = wideMask[0];
+            TutorialBand target;
+            target.match(first.ds.tbp, 0, first.v[1].x, 0, first.v[0].y, first.v[2].y);
+            const float command = 1.f - target.leftWeight;
+            const float correction = command*((4096.f-center)*(1.f-scale) + 96.f*scale)
+                + target.leftWeight*std::min(0.f,target.focusOffset)*16.f*scale;
+            for (auto& p : wideMask) for (auto& v : p.v)
+                if (v.x!=0 && v.x!=8192)
+                    v.x=(int)lrintf(center+correction+(v.x-center)*scale);
+        }
+    }
+    for (int i=0;i<count;++i)
+        submitDraw(wideMask[i].ds,wideMask[i].id,3,wideMask[i].v);
+}
+void on_draw(const DrawState& ds, u32 state_id, int prim, const Vertex* vin) {
+    if (prim==3 && ds.fbw==8 && ds.tme && ds.tw==6 && ds.th==6 &&
+        vin[0].r==0 && vin[0].g==0 && vin[0].b==0 &&
+        vin[0].z==0 && vin[1].z==0 && vin[2].z==0 &&
+        (ds.fbp==g_display_fbp[0] || ds.fbp==g_display_fbp[1]) &&
+        platform::config().widescreen_hack && !platform::config().hud_fix &&
+        platform::hud_factor()<0.99999f) {
+        const int lo=std::min({vin[0].y,vin[1].y,vin[2].y});
+        const int hi=std::max({vin[0].y,vin[1].y,vin[2].y});
+        if (wideCount && (wideMask[0].ds.tbp!=ds.tbp || wideMask[0].ds.fbp!=ds.fbp ||
+            wideMask[0].v[0].y!=lo || wideMask[0].v[2].y!=hi)) drainWideMask();
+        if (wideCount || (vin[0].x==0 && vin[2].x==0 && vin[1].x<8192 &&
+            vin[0].y==lo && vin[2].y==hi && hi-lo>=24*16)) {
+            wideMask[wideCount++]={ds,state_id,{vin[0],vin[1],vin[2]}};
+            if (wideCount==6) drainWideMask();
+            return;
+        }
+    }
+    if (wideCount) drainWideMask();
+    submitDraw(ds,state_id,prim,vin);
+}
 // Other commands
 // ---------------------------------------------------------------------------
 void on_clut_load(u64 tex0, u64 texclut) {
+    if (wideCount) drainWideMask();
     // the CLUT source must be current in the shadow copy
     u32 cbp = bits(tex0, 37, 14), cpsm = bits(tex0, 51, 4), csm = bits(tex0, 55, 1);
     std::vector<u32> blocks;
@@ -2252,6 +2559,7 @@ static void mhq_check_upload(const UploadInfo& u,const u8* data,size_t len) {
 // GR3_MENU_HQ_V02 END capture helpers
 
 void on_upload(const UploadInfo& u, const u8* data, size_t len) {
+    if (wideCount) drainWideMask();
     flush();
     mhq_check_upload(u,data,len); // GR3_MENU_HQ_V02
     // blocks only partly covered keep data from before: make the shadow copy current for them
@@ -2273,6 +2581,7 @@ void on_upload(const UploadInfo& u, const u8* data, size_t len) {
 }
 
 void on_copy(const CopyInfo& c) {
+    if (wideCount) drainWideMask();
     flush();
     std::vector<u32> src;
     for_rect_blocks(c.spsm, c.sbp, c.sbw, (int)c.sx, (int)c.sy, (int)(c.sx + c.w), (int)(c.sy + c.h), [&](u32 b, bool) { src.push_back(b); });
@@ -2373,6 +2682,7 @@ static void gpu_timing_frame() {
 }
 
 void on_present(const PresentParams& p, const u32* sw_frame) {
+    if (wideCount) drainWideMask();
     flush();
     if (g_gpu_timing) gpu_timing_frame();
     if (g_gpu_profile) prof_frame();
@@ -2517,6 +2827,7 @@ void on_present(const PresentParams& p, const u32* sw_frame) {
 }
 
 void on_represent() {
+    if (wideCount) drainWideMask();
     static int logged = 0;
     if (logged++ < 3) log_write(LOG_GS, "gpu: re-present %d x %d (srv %p)", g_last_ow, g_last_oh, (void*)g_out_srv);
     if (!g_out_srv || g_last_ow <= 0) return;
@@ -2525,6 +2836,7 @@ void on_represent() {
 }
 
 void on_readback(const CopyInfo& r) {
+    if (wideCount) drainWideMask();
     flush();
     const int mhq_half = mhq_read_start(r); // GR3_MENU_HQ_V02
     std::vector<u32> blocks;
@@ -2576,6 +2888,7 @@ std::string stats() {
 // Savestates (renderer thread, in queue order): saving brings the shadow copy fully up to date and
 // copies it out; loading replaces it, so every surface and cached texture refreshes from it.
 void state_vram(u8* vram, u32* clut, bool load) {
+    if (wideCount) drainWideMask();
     flush();
     if (load) mhq_reset(); // GR3_MENU_HQ_V02
     if (!load) {
