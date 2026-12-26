@@ -231,7 +231,7 @@ void build_items() {
                            overlay_set_open(false);
                            open_settings(main_hwnd());
                        }});
-    g_items.push_back({nullptr, [] { return std::wstring(L"Mehrspieler"); }, nullptr, true});
+    g_items.push_back({nullptr, [] { return std::wstring(coop_tr(L"Mehrspieler")); }, nullptr, true});
     size_t group_start = g_items.size();
     auto finish_group = [&](int id) {
         while (group_start < g_items.size()) g_items[group_start++].group = id;
@@ -245,7 +245,7 @@ void build_items() {
                            [](int dir) { const auto m = coop_mode(); int n = coop_players(m) + (dir < 0 ? -1 : 1);
                                          set_coop_mode(coop_enabled(m), n < 2 ? 4 : n > 4 ? 2 : n); }});
         // F1 navigation is unchanged; only game pad routing is filtered.
-        g_items.push_back({L"Erkundungssteuerung", [] { return std::wstring(tr(coop_host_only() ? L"Nur Gastgeber" : L"Alle Spieler")); },
+        g_items.push_back({L"Erkundungssteuerung", [] { return std::wstring(coop_tr(coop_host_only() ? L"Nur Gastgeber" : L"Alle Spieler")); },
                            [](int) { set_coop_host_only(!coop_host_only()); }});
         finish_group(1);
         // Names follow configured seats, including offline players.
@@ -255,7 +255,7 @@ void build_items() {
                 if (g_name_draft.seat==p)
                     return L"["+g_name_draft.text+(g_name_draft.all?L"]":L"|]");
                 auto name=coop_player_name(p);
-                return name.empty()?std::wstring(tr(L"Standardname")):name;
+                return name.empty()?std::wstring(coop_tr(L"Standardname")):name;
             },[](int) { /* Enter handled by overlay_handle_key, arrows do nothing. */ }});
         }
         finish_group(2);
@@ -281,7 +281,7 @@ void build_items() {
             if (!tag || coop_battle_assignment::index(tag)>=0) continue;
             g_items.push_back({L"Kampf: Unbekannt", [tag] {
                 wchar_t code[16]; std::swprintf(code,16,L"%04X",tag);
-                return std::wstring(tr(L"Alle Spieler"))+L" ("+code+L")";
+                return std::wstring(coop_tr(L"Alle Spieler"))+L" ("+code+L")";
             }, nullptr});
         }
         finish_group(3);
@@ -291,7 +291,7 @@ void build_items() {
                            [](int) { set_coop_turn_vibration(!coop_turn_vibration()); }});
         g_items.push_back({L"Zugvibration Stärke", [] { return std::to_wstring(coop_turn_strength())+L" %"; },
                            [](int dir) { int n=coop_turn_strength()+(dir<0?-10:10); set_coop_turn_strength(n<10?100:n>100?10:n); }});
-        g_items.push_back({L"Zugvibration Dauer", [] { return std::to_wstring(coop_turn_duration())+L" ms"; },
+        g_items.push_back({L"Zugvibration Dauer", [] { return std::to_wstring(coop_turn_duration())+coop_tr(L" ms"); },
                            [](int dir) { static constexpr int values[]={100,200,300,500}; int i=0;
                                for (;i<3 && values[i]!=coop_turn_duration();++i) {}
                                set_coop_turn_duration(values[(i+(dir<0?3:1))%4]); }});
@@ -651,7 +651,11 @@ void render_locked() {
     HFONT fsmall = CreateFontW(-S(18), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, FACE);
 
     // layout
-    std::wstring title = platform::tr(L"Einstellungen");
+    const bool multiplayer = rows > 0 && g_items[first].group != 0;
+    auto menu_text = [multiplayer](const wchar_t* key) {
+        return multiplayer ? coop_tr(key) : platform::tr(key);
+    };
+    std::wstring title = menu_text(L"Einstellungen");
     SelectObject(dc, ftitle);
     SIZE tsz{};
     GetTextExtentPoint32W(dc, title.c_str(), (int)title.size(), &tsz);
@@ -712,7 +716,6 @@ void render_locked() {
     }
     panel(cv, (float)S(12), (float)py0, (float)(W - S(24)), (float)(py1 - py0), fs);
     const int begin_row = first + g_first, end_row = std::min(end, begin_row + vis);
-    const bool multiplayer = rows > 0 && g_items[first].group != 0;
     auto group_head = [&](int i) {
         return i == begin_row || g_items[i-1].group != g_items[i].group;
     };
@@ -810,7 +813,7 @@ void render_locked() {
     if (seats) {
         SelectObject(dc, fsmall);
         RECT hint{strip_x-S(192),S(8),strip_x-S(14),S(56)};
-        glow_text(dc,ui_german()?L"R2 / RT: Erkennen":L"R2 / RT: Identify",hint,
+        glow_text(dc,coop_tr(L"R2 / RT: Erkennen"),hint,
                   DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS,RGB(255,244,204),RGB(8,14,30),S(2));
         for (int seat=0;seat<seats;++seat) {
             const unsigned state=seat_state(seat);
@@ -818,7 +821,7 @@ void render_locked() {
             const bool active=(state & pad_identify)!=0, online=(state & pad_online)!=0;
             const std::wstring player=L"P"+std::to_wstring(seat+1);
             std::wstring source;
-            if (!online) source=id<0?L"—":(ui_german()?L"Aus":L"Off");
+            if (!online) source=id<0?L"—":coop_tr(L"Getrennt");
             else if (id==coop::hid_source) source=L"PS HID";
             else source=L"XI "+std::to_wstring(id+1);
             RECT pr{x+S(25),S(10),x+S(66),S(54)}, sr{x+S(66),S(10),x+S(139),S(54)};
@@ -838,7 +841,7 @@ void render_locked() {
         if (multiplayer && group_head(i)) {
             SelectObject(dc, fsmall);
             RECT gr{S(68), y, S(238), y+S(ROW)};
-            glow_text(dc, platform::tr(categories[it.group]), gr, DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS,
+            glow_text(dc, coop_tr(categories[it.group]), gr, DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS,
                       RGB(108,69,12), GLOW, S(1));
         }
         SelectObject(dc, frow);
@@ -848,7 +851,7 @@ void render_locked() {
         }
         const int split = W - S(multiplayer ? 444 : 360);
         RECT lr{S(multiplayer ? 250 : 66), y, split-S(8), y + S(ROW)};
-        std::wstring label = platform::tr(it.label);
+        std::wstring label = menu_text(it.label);
         if (it.group == 3) {
             auto sep = label.find(L": ");
             if (sep != std::wstring::npos) label.erase(0, sep+2);
@@ -857,7 +860,7 @@ void render_locked() {
         std::wstring v = it.value();
         if (!v.empty()) {
             bool action = v == L"öffnen" || v == L"speichern" || v == L"laden" || v == L"beenden";
-            if (it.group != 2) v = platform::tr(v);
+            if (it.group != 2) v = menu_text(v.c_str());
             if (sel && it.change && !action && player_name_row(it.label)<0) v = L"‹  " + v + L"  ›";
             RECT vr{split, y, W - S(52), y + S(ROW)};
             glow_text(dc, v, vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX, sel ? RGB(150, 40, 10) : VALUE, GLOW, S(1.2));
@@ -869,13 +872,13 @@ void render_locked() {
         if (!prev_missing.empty()) glow_text(dc, prev_missing, prev_r, DT_CENTER | DT_VCENTER | DT_SINGLELINE, RGB(200, 205, 220), RGB(20, 22, 34), S(1));
     }
     SelectObject(dc, fhelp);
-    std::wstring help = g_note.empty() ? platform::tr(item_help(g_items[g_sel].label)) : platform::tr(g_note);
+    std::wstring help = g_note.empty() ? menu_text(item_help(g_items[g_sel].label)) : menu_text(g_note.c_str());
     RECT hr{S(42), hy0 + S(20), W - S(42), hy1 - S(16)};
     glow_text(dc, help, hr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_END_ELLIPSIS, g_note.empty() ? NAVY : RGB(150, 40, 10), GLOW, S(1.2));
     SelectObject(dc, fsmall);
     RECT kr{S(70), ky0, W - S(70), ky1};
     SetTextColor(dc, RGB(220, 224, 236));
-    DrawTextW(dc, platform::tr(L"L1/R1 oder Q/E: Reiter    ↑↓ Auswahl    ←→ ändern    Kreuz/Enter: auswählen    Kreis/Esc/F1: schließen"),
+    DrawTextW(dc, menu_text(L"L1/R1 oder Q/E: Reiter    ↑↓ Auswahl    ←→ ändern    Kreuz/Enter: auswählen    Kreis/Esc/F1: schließen"),
               -1, &kr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     GdiFlush();
     g_px.resize((size_t)W * H);
@@ -1282,8 +1285,9 @@ bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
     static u64 cached_version=0;
     static std::vector<u32> px;
     static unsigned for_names=0;
+    static std::string for_language;
     const unsigned names_revision=coop_player_name_revision();
-    if (target_h!=for_h || tag!=for_tag || selected!=for_player || fallback!=for_fallback || names_revision!=for_names || px.empty()) {
+    if (target_h!=for_h || tag!=for_tag || selected!=for_player || fallback!=for_fallback || names_revision!=for_names || for_language!=config().language || px.empty()) {
         const double s=std::min(5.0,ui_scale(target_h,860.0));
         const int W=std::max(1,int(250*s)), H=std::max(1,int(62*s));
         BITMAPINFO bi{};
@@ -1316,13 +1320,13 @@ bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
         SetBkMode(dc,TRANSPARENT);
         HGDIOBJ oldfont=SelectObject(dc,f1);
         SetTextColor(dc,accent);
-        std::wstring line=selected>=0?coop_player_label(selected):std::wstring(tr(selected==-1?L"Alle Spieler":L"Tastatur"));
-        if (fallback) { line+=L" ("; line+=tr(L"Gastgeber"); line+=L")"; }
+        std::wstring line=selected>=0?coop_player_label(selected):std::wstring(coop_tr(selected==-1?L"Alle Spieler":L"Tastatur"));
+        if (fallback) { line+=L" ("; line+=coop_tr(L"Gastgeber"); line+=L")"; }
         RECT r1{int(14*s),int(3*s),W-int(8*s),int(33*s)};
         DrawTextW(dc,line.c_str(),-1,&r1,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
         SelectObject(dc,f2); SetTextColor(dc,RGB(233,236,243));
         const auto* name=coop_turn_indicator::name(tag);
-        std::wstring character=name?name:tr(L"Unbekannter Charakter");
+        std::wstring character=coop_tr(name ? name : L"Unbekannter Charakter");
         RECT r2{int(14*s),int(33*s),W-int(8*s),H-int(3*s)};
         DrawTextW(dc,character.c_str(),-1,&r2,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
         GdiFlush();
@@ -1332,6 +1336,7 @@ bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
         if (oldfont && oldfont!=HGDI_ERROR) SelectObject(dc,oldfont);
         SelectObject(dc,oldbm); DeleteObject(bm); DeleteDC(dc); DeleteObject(f1); DeleteObject(f2);
         bw=W; bh=H; for_h=target_h; for_tag=tag; for_player=selected; for_fallback=fallback; for_names=names_revision;
+        for_language=config().language;
         ++cached_version;
     }
     if (version!=cached_version || out.size()!=px.size()) out=px;

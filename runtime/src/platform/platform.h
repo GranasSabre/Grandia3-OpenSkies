@@ -87,6 +87,7 @@ Config& config();
 bool ui_german();
 const wchar_t* tr(const wchar_t* de);
 std::wstring tr(const std::wstring& de);
+const wchar_t* coop_tr(const wchar_t* de);
 std::vector<std::string> languages();           // "en" + every lang\<code>.tsv
 std::wstring language_name(const std::string& code);
 bool is_steam_deck();     // running on a Steam Deck (Proton): environment, BIOS product name or GPU

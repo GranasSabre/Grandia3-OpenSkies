@@ -1,6 +1,6 @@
 // Language (setting "language", English by default): the game's own text stays English unless lang\<code>.tsv
 // and its companions translate it (text_hook.cpp, sys_text.cpp, gs_texrep.cpp); the port's interface is
-// German with "de", Russian with "ru", and English otherwise. The interface texts are written in
+// German with "de", Russian with "ru", and English otherwise. Local co-op also supports French. The interface texts are written in
 // German in the code; tr() selects the matching interface translation.
 #include "platform.h"
 #include <windows.h>
@@ -92,6 +92,8 @@ static const wchar_t* const TEXTS[][2] = {
     {L"Vollbild", L"Fullscreen"},
     {L"Bildrate anzeigen", L"Show frame rate"},
     {L"Steuerung", L"Controls"},
+    {L"R2 / RT: Erkennen", L"R2 / RT: Identify"},
+    {L"Getrennt", L"Off"},
     {L"Mehrspieler", L"Multiplayer"},
     {L"PARTIE", L"SETUP"},
     {L"SPIELER", L"PLAYERS"},
@@ -319,8 +321,59 @@ static const wchar_t* const TEXTS[][2] = {
     {L"Noch kein Savestate in diesem Slot", L"No savestate in this slot yet"},
 };
 
-// Keep upstream English/German strings intact; use the local menu translation only for RU.
 static const wchar_t* const TEXTS_RU[][2] = {
+    {L"Mehrspieler", L"Кооператив"},
+    {L"PARTIE", L"НАСТРОЙКИ"},
+    {L"SPIELER", L"ИГРОКИ"},
+    {L"KAMPF", L"БОЙ"},
+    {L"ZUGHINWEISE", L"УВЕДОМЛЕНИЯ"},
+    {L"Lokaler Koop (experimentell)", L"Локальная игра (тест)"},
+    {L"Spieleranzahl", L"Число игроков"},
+    {L"Erkundungssteuerung", L"Управление на карте"},
+    {L"Nur Gastgeber", L"Только ведущий"},
+    {L"Alle Spieler", L"Все игроки"},
+    {L"Spieler 1", L"Игрок 1"},
+    {L"Spieler 2", L"Игрок 2"},
+    {L"Spieler 3", L"Игрок 3"},
+    {L"Spieler 4", L"Игрок 4"},
+    {L"Kampf: Yuki", L"Бой: Юки"},
+    {L"Kampf: Alfina", L"Бой: Альфина"},
+    {L"Kampf: Miranda", L"Бой: Миранда"},
+    {L"Kampf: Alonso", L"Бой: Алонсо"},
+    {L"Kampf: Ulf", L"Бой: Ульф"},
+    {L"Kampf: Dahna", L"Бой: Дана"},
+    {L"Spieler 1: Name", L"Имя игрока 1"},
+    {L"Spieler 2: Name", L"Имя игрока 2"},
+    {L"Spieler 3: Name", L"Имя игрока 3"},
+    {L"Spieler 4: Name", L"Имя игрока 4"},
+    {L"Standardname", L"Имя по умолчанию"},
+    {L"Enter/Kreuz: Namen bearbeiten. Tastatur: bis zu 16 Zeichen. Leerer Name = Standard.", L"Нажмите Enter или крестик и введите имя с клавиатуры (до 16 символов). Оставьте поле пустым для имени по умолчанию."},
+    {L"Namen eingeben (max. 16 Zeichen). Enter: speichern. Esc: abbrechen. Entf: löschen.", L"Введите имя (до 16 символов). Enter — сохранить, Esc — отменить, Delete — очистить."},
+    {L"Zuganzeige", L"Индикатор хода"},
+    {L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration.", L"Показывает, кто выбирает команду в бою. Работает и при отключённой вибрации."},
+    {L"Gastgeber", L"Ведущий"},
+    {L"Unbekannter Charakter", L"Неизвестный персонаж"},
+    {L"Zugvibration", L"Вибрация в начале хода"},
+    {L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration.", L"Геймпад вибрирует в начале выбора команды. Включите вибрацию и в общих настройках."},
+    {L"Zugvibration Stärke", L"Сила вибрации"},
+    {L"Stärke des kurzen Hinweises: 10 bis 100 Prozent.", L"Выберите силу вибрации в начале хода от 10 до 100 %."},
+    {L"Zugvibration Dauer", L"Длительность вибрации"},
+    {L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden.", L"Выберите длительность вибрации в начале хода — 100, 200, 300 или 500 мс."},
+    {L"Kampf: Unbekannt", L"Бой: Неизвестный"},
+    {L"Unbekannte Charaktere bleiben geteilt.", L"Неизвестными персонажами могут управлять все игроки."},
+    {L"Kampfzuweisung nach Charakter-ID. * = im aktuellen Kampfteam. Ist der Spieler getrennt, übernimmt der Gastgeber. Alle Spieler = geteilt.", L"Игрок закреплён за персонажем. * — в отряде. При отключении игрока его заменяет ведущий. «Все игроки» — общее управление."},
+    {L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell).", L"На карте управляет только ведущий. В меню и при неопределённом состоянии управление общее (экспериментально)."},
+    {L"Lokaler Koop mit XInput und PlayStation-HID. Charaktere können Spielern im Kampf zugewiesen werden.", L"Играйте вместе с геймпадами XInput или PlayStation HID. Назначьте каждому игроку персонажей для боя."},
+    {L"Reserviert 2 bis 4 Spielerplätze nach Verbindungsreihenfolge. Der erste verbundene reservierte Spieler ist Gastgeber.", L"От 2 до 4 мест в порядке подключения. Ведущий — первый подключённый игрок в списке."},
+    {L"R2 / RT: Erkennen", L"R2 / RT: Найти"},
+    {L"Getrennt", L"Откл."},
+    {L" ms", L" мс"},
+    {L"Yuki", L"Юки"},
+    {L"Alfina", L"Альфина"},
+    {L"Miranda", L"Миранда"},
+    {L"Alonso", L"Алонсо"},
+    {L"Ulf", L"Ульф"},
+    {L"Dahna", L"Дана"},
     {L"Untertitelgröße", L"Размер субтитров"},
     {L"Schriftgröße der Untertitel (100 % = Standard).", L"Размер шрифта субтитров (100 % = стандарт)."},
     {L"Slot Auto", L"Слот Авто"},
@@ -579,6 +632,66 @@ static const wchar_t* const TEXTS_RU[][2] = {
     {L"Schreiben fehlgeschlagen: ", L"Ошибка записи: "},
 };
 
+static const wchar_t* const COOP_FR[][2] = {
+    {L"Mehrspieler", L"Multijoueur"},
+    {L"PARTIE", L"RÉGLAGES"},
+    {L"SPIELER", L"JOUEURS"},
+    {L"KAMPF", L"COMBAT"},
+    {L"ZUGHINWEISE", L"ALERTES"},
+    {L"Lokaler Koop (experimentell)", L"Coop locale (expérimentale)"},
+    {L"Spieleranzahl", L"Nombre de joueurs"},
+    {L"Erkundungssteuerung", L"Exploration"},
+    {L"Nur Gastgeber", L"Hôte uniquement"},
+    {L"Alle Spieler", L"Tous les joueurs"},
+    {L"Spieler 1", L"Joueur 1"},
+    {L"Spieler 2", L"Joueur 2"},
+    {L"Spieler 3", L"Joueur 3"},
+    {L"Spieler 4", L"Joueur 4"},
+    {L"Kampf: Yuki", L"Combat : Yuki"},
+    {L"Kampf: Alfina", L"Combat : Alfina"},
+    {L"Kampf: Miranda", L"Combat : Miranda"},
+    {L"Kampf: Alonso", L"Combat : Alonso"},
+    {L"Kampf: Ulf", L"Combat : Ulf"},
+    {L"Kampf: Dahna", L"Combat : Dahna"},
+    {L"Spieler 1: Name", L"Nom du joueur 1"},
+    {L"Spieler 2: Name", L"Nom du joueur 2"},
+    {L"Spieler 3: Name", L"Nom du joueur 3"},
+    {L"Spieler 4: Name", L"Nom du joueur 4"},
+    {L"Standardname", L"Nom par défaut"},
+    {L"Enter/Kreuz: Namen bearbeiten. Tastatur: bis zu 16 Zeichen. Leerer Name = Standard.", L"Entrée ou Croix pour modifier le nom au clavier (16 caractères max.). Laissez le champ vide pour rétablir le nom par défaut."},
+    {L"Namen eingeben (max. 16 Zeichen). Enter: speichern. Esc: abbrechen. Entf: löschen.", L"Saisissez un nom (16 caractères max.). Entrée pour enregistrer, Échap pour annuler, Suppr pour effacer."},
+    {L"Zuganzeige", L"Indicateur de tour"},
+    {L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration.", L"Affiche le joueur qui choisit la commande en combat, même si les vibrations sont désactivées."},
+    {L"Gastgeber", L"Hôte"},
+    {L"Tastatur", L"Clavier"},
+    {L"Unbekannter Charakter", L"Personnage inconnu"},
+    {L"Zugvibration", L"Vibration en début de tour"},
+    {L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration.", L"La manette vibre au début du choix des commandes. Activez aussi les vibrations dans les réglages généraux."},
+    {L"Zugvibration Stärke", L"Intensité de la vibration"},
+    {L"Stärke des kurzen Hinweises: 10 bis 100 Prozent.", L"Réglez l’intensité de la vibration de début de tour de 10 à 100 %."},
+    {L"Zugvibration Dauer", L"Durée de la vibration"},
+    {L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden.", L"Choisissez une durée de 100, 200, 300 ou 500 millisecondes."},
+    {L"Kampf: Unbekannt", L"Combat : Inconnu"},
+    {L"Unbekannte Charaktere bleiben geteilt.", L"Tous les joueurs peuvent contrôler les personnages inconnus."},
+    {L"Kampfzuweisung nach Charakter-ID. * = im aktuellen Kampfteam. Ist der Spieler getrennt, übernimmt der Gastgeber. Alle Spieler = geteilt.", L"* indique un membre du groupe. L’hôte remplace un joueur déconnecté. « Tous les joueurs » partage les commandes."},
+    {L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell).", L"Seul l’hôte dirige l’exploration. Tous les joueurs gardent la main dans les menus et en cas de doute (expérimental)."},
+    {L"Lokaler Koop mit XInput und PlayStation-HID. Charaktere können Spielern im Kampf zugewiesen werden.", L"Jouez à plusieurs avec des manettes XInput ou PlayStation HID. Attribuez les personnages aux joueurs pour les combats."},
+    {L"Reserviert 2 bis 4 Spielerplätze nach Verbindungsreihenfolge. Der erste verbundene reservierte Spieler ist Gastgeber.", L"De 2 à 4 places sont réservées par ordre de connexion. Le premier joueur connecté dans la liste est l’hôte."},
+    {L"R2 / RT: Erkennen", L"R2 / RT : Repérer"},
+    {L"Getrennt", L"Déco."},
+    {L" ms", L" ms"},
+    {L"Yuki", L"Yuki"},
+    {L"Alfina", L"Alfina"},
+    {L"Miranda", L"Miranda"},
+    {L"Alonso", L"Alonso"},
+    {L"Ulf", L"Ulf"},
+    {L"Dahna", L"Dahna"},
+    {L"An", L"Activé"},
+    {L"Aus", L"Désactivé"},
+    {L"Einstellungen", L"Paramètres"},
+    {L"L1/R1 oder Q/E: Reiter    ↑↓ Auswahl    ←→ ändern    Kreuz/Enter: auswählen    Kreis/Esc/F1: schließen", L"L1/R1 ou Q/E   Onglets     ↑↓ Choisir    ←→ Modifier    Croix/Entrée Valider    Rond/Échap/F1 Fermer"},
+};
+
 bool ui_german() { return config().language == "de"; }
 
 const wchar_t* tr(const wchar_t* de) {
@@ -602,6 +715,18 @@ const wchar_t* tr(const wchar_t* de) {
 }
 
 std::wstring tr(const std::wstring& de) { return tr(de.c_str()); }
+
+// Limit French overrides of shared labels to the multiplayer tab and turn HUD.
+const wchar_t* coop_tr(const wchar_t* de) {
+    if (!de || config().language != "fr") return tr(de);
+    static const std::unordered_map<std::wstring, const wchar_t*> fr = [] {
+        std::unordered_map<std::wstring, const wchar_t*> m;
+        for (auto& t : COOP_FR) m[t[0]] = t[1];
+        return m;
+    }();
+    auto it = fr.find(de);
+    return it == fr.end() ? tr(de) : it->second;
+}
 
 // "en" and every lang\<code>.tsv (a two-letter code) next to the executable
 std::vector<std::string> languages() {

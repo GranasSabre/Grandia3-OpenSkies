@@ -48,9 +48,9 @@ void set_coop_player_name(int seat,const std::wstring& name) { g_coop_player_nam
 unsigned coop_player_name_revision() { return g_coop_player_names.revision(); }
 std::wstring coop_player_label(int seat) {
     static const wchar_t* labels[]={L"Spieler 1",L"Spieler 2",L"Spieler 3",L"Spieler 4"};
-    if (seat<0 || seat>=4) return tr(L"Alle Spieler");
+    if (seat<0 || seat>=4) return coop_tr(L"Alle Spieler");
     auto name=coop_player_name(seat);
-    return name.empty()?std::wstring(tr(labels[seat])):L"P"+std::to_wstring(seat+1)+L" - "+name;
+    return name.empty()?std::wstring(coop_tr(labels[seat])):L"P"+std::to_wstring(seat+1)+L" - "+name;
 }
 static std::atomic<bool> g_coop_turn_indicator{true};
 static std::atomic<unsigned> g_coop_turn_connected{0};
