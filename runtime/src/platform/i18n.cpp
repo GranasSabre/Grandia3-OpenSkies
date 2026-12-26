@@ -779,14 +779,9 @@ static const wchar_t* translated(const wchar_t* de, const std::string& language)
 const wchar_t* tr(const wchar_t* de) { return translated(de, config().language); }
 std::wstring tr(const std::wstring& de) { return tr(de.c_str()); }
 
-// The co-op interface can be translated even without a game text pack.
-const std::string& coop_language() {
-    const auto& c = config();
-    return c.coop_language == "auto" ? c.language : c.coop_language;
-}
-
+// Follow the F1 language used to select subtitle files.
 const wchar_t* coop_tr(const wchar_t* de) {
-    const auto& lang = coop_language();
+    const auto& lang = config().language;
     if (de && (lang == "fr" || lang == "es")) {
         static const auto fr = make_translations(COOP_FR);
         static const auto es = make_translations(COOP_ES);

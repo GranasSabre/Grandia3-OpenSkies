@@ -1290,7 +1290,7 @@ bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
     static unsigned for_names=0;
     static std::string for_language;
     const unsigned names_revision=coop_player_name_revision();
-    if (target_h!=for_h || tag!=for_tag || selected!=for_player || fallback!=for_fallback || names_revision!=for_names || for_language!=coop_language() || px.empty()) {
+    if (target_h!=for_h || tag!=for_tag || selected!=for_player || fallback!=for_fallback || names_revision!=for_names || for_language!=config().language || px.empty()) {
         const double s=std::min(5.0,ui_scale(target_h,860.0));
         const int W=std::max(1,int(250*s)), H=std::max(1,int(62*s));
         BITMAPINFO bi{};
@@ -1339,7 +1339,7 @@ bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
         if (oldfont && oldfont!=HGDI_ERROR) SelectObject(dc,oldfont);
         SelectObject(dc,oldbm); DeleteObject(bm); DeleteDC(dc); DeleteObject(f1); DeleteObject(f2);
         bw=W; bh=H; for_h=target_h; for_tag=tag; for_player=selected; for_fallback=fallback; for_names=names_revision;
-        for_language=coop_language();
+        for_language=config().language;
         ++cached_version;
     }
     if (version!=cached_version || out.size()!=px.size()) out=px;

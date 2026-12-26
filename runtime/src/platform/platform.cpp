@@ -235,7 +235,6 @@ float text_scale() {
 
 void load_config(const std::string& path) {
     g_cfg_path = path;
-    g_cfg.coop_language = "auto";
     for (int p=0;p<4;++p) set_coop_player_name(p,L"");
     set_coop_turn_indicator(true);
     set_coop_turn_vibration(true); set_coop_turn_strength(40); set_coop_turn_duration(200);
@@ -282,10 +281,6 @@ void load_config(const std::string& path) {
         else if (k == "remove_letterbox") g_cfg.remove_letterbox = iv != 0;
         else if (k == "hud_fix") g_cfg.hud_fix = iv != 0;
         else if (k == "coop_enabled") co_op = iv != 0;
-        else if (k == "coop_language") {
-            if (v == "en" || v == "de" || v == "ru" || v == "fr" || v == "es" || v == "auto")
-                g_cfg.coop_language = v;
-        }
         else if (k == "coop_players") co_op_players = iv;
         else if (k == "coop_host_only") co_op_host_only = iv == 1;
         else if (k == "coop_battle_yuki") set_coop_battle_owner(0x8306u,iv);
@@ -416,7 +411,6 @@ void save_config() {
     const unsigned mode = coop_mode();
     fprintf(f, "\n[Multiplayer]\n; experimental shared input on PC (0 = original solo input)\ncoop_enabled = %d\ncoop_players = %d\n",
             int(coop_enabled(mode)), coop_players(mode));
-    fprintf(f, "; co-op UI only (auto follows the game language, or en/de/fr/ru/es)\ncoop_language = %s\n", g_cfg.coop_language.c_str());
     fprintf(f, "; 0 = all players; 1 = host only when exploration is detected (experimental)\ncoop_host_only = %d\n", int(coop_host_only()));
     fprintf(f, "; battle character assignment: 0 = shared, 1..4 = player seat\n");
     for (const auto& character : coop_battle_assignment::characters)
