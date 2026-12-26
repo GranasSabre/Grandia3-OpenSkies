@@ -3,6 +3,12 @@
 // paused while it is open. Changes apply at once and are saved when the menu closes.
 #define UNICODE
 #include "platform.h"
+#include "coop_input.h"
+#include "coop_battle_assignment.h"
+#include "coop_turn_indicator.h"
+#include "coop_player_names.h"
+#include <array>
+#include <utility>
 #include "../ee/kernel.h"
 #include "../savestate.h"
 #include <windows.h>
@@ -37,6 +43,7 @@ struct Item {
     std::function<std::wstring()> value;
     std::function<void(int dir)> change;   // dir -1/+1 (left/right), 0 = confirm
     bool header = false;
+    int group = 0; // Decorative group column, no extra cursor stops.
 };
 
 std::vector<Item> g_items;
@@ -47,10 +54,47 @@ int g_first = 0;   // first row shown when the list scrolls
 bool g_disc_confirm = false, g_quit_confirm = false;
 std::wstring g_note;
 std::mutex g_mu;
+// Edited only on the F1 window thread under g_mu.
+coop_player_names::Draft g_name_draft;
+constexpr const wchar_t* g_name_labels[]={L"Spieler 1: Name",L"Spieler 2: Name",L"Spieler 3: Name",L"Spieler 4: Name"};
+int player_name_row(const wchar_t* label) {
+    if (label) for (int p=0;p<4;++p) if (std::wcscmp(label,g_name_labels[p])==0) return p;
+    return -1;
+}
+
 std::vector<u32> g_px;
 int g_w = 0, g_h = 0, g_target_h = 0;
 std::atomic<int> g_target_w{0};  // the window width (the menu may not be wider)
 u64 g_version = 1, g_drawn = 0;
+
+// Use the same seats as gameplay, including reserved ones.
+// Only the polling thread writes the packed snapshot. One byte per player.
+std::atomic<unsigned> g_pad_strip{0};
+unsigned g_drawn_strip = 0;
+constexpr unsigned pad_online = 8, pad_identify = 16;
+unsigned pad_status(const XINPUT_STATE* raw, const bool* present, const int* assigned,
+                    int players, unsigned long long now) {
+    static unsigned long long until[coop::source_count]{};
+    unsigned result = 0;
+    for (int id=0; id<coop::source_count; ++id) {
+        if (!present[id]) until[id]=0;
+        else if (raw[id].Gamepad.bRightTrigger > 80) until[id]=now+1100;
+    }
+    for (int seat=0; seat<players && seat<coop::max_players; ++seat) {
+        int id=assigned[seat];
+        if (id<0 || id>=coop::source_count) continue;
+        unsigned state=unsigned(id+1);
+        if (present[id]) {
+            state |= pad_online;
+            if (now<until[id]) state |= pad_identify;
+        }
+        result |= state << (8*seat);
+    }
+    return result;
+}
+
+void tab_range(int t, int* first, int* end);
+int tab_of(int sel);
 
 std::wstring onoff(bool b) { return b ? L"An" : L"Aus"; }
 
@@ -187,6 +231,72 @@ void build_items() {
                            overlay_set_open(false);
                            open_settings(main_hwnd());
                        }});
+    g_items.push_back({nullptr, [] { return std::wstring(L"Mehrspieler"); }, nullptr, true});
+    size_t group_start = g_items.size();
+    auto finish_group = [&](int id) {
+        while (group_start < g_items.size()) g_items[group_start++].group = id;
+    };
+    g_items.push_back({L"Lokaler Koop", [] { return onoff(coop_enabled(coop_mode())); },
+                       [](int) { const auto m = coop_mode(); set_coop_mode(!coop_enabled(m), coop_players(m)); }});
+    // Only the switch stays selectable when co-op is off.
+    finish_group(1);
+    if (coop_enabled(coop_mode())) {
+        g_items.push_back({L"Spieleranzahl", [] { return std::to_wstring(coop_players(coop_mode())); },
+                           [](int dir) { const auto m = coop_mode(); int n = coop_players(m) + (dir < 0 ? -1 : 1);
+                                         set_coop_mode(coop_enabled(m), n < 2 ? 4 : n > 4 ? 2 : n); }});
+        // F1 navigation is unchanged; only game pad routing is filtered.
+        g_items.push_back({L"Erkundung", [] { return std::wstring(coop_tr(coop_host_only() ? L"Nur Gastgeber" : L"Alle Spieler")); },
+                           [](int) { set_coop_host_only(!coop_host_only()); }});
+        finish_group(1);
+        // Names follow configured seats, including offline players.
+        const int configured_players = coop_players(coop_mode());
+        for (int p=0; p<configured_players; ++p) {
+            g_items.push_back({g_name_labels[p],[p] {
+                if (g_name_draft.seat==p)
+                    return L"["+g_name_draft.text+(g_name_draft.all?L"]":L"|]");
+                auto name=coop_player_name(p);
+                return name.empty()?std::wstring(coop_tr(L"Standardname")):name;
+            },[](int) { /* Enter handled by overlay_handle_key, arrows do nothing. */ }});
+        }
+        finish_group(2);
+        // Known characters can be configured outside battle.
+        // During battle the observer provides the actual roster, including unknown tags.
+        for (const auto& character : coop_battle_assignment::characters) {
+            const unsigned tag=character.tag;
+            g_items.push_back({character.label, [tag] {
+                const int owner=coop_battle_owner(tag);
+                std::wstring result=coop_player_label(owner-1);
+                const auto party=coop_battle_party();
+                if (party && coop_battle_assignment::in_party(party,tag)) result+=L" *";
+                return result;
+            }, [tag](int dir) {
+                const int choices = coop_players(coop_mode()) + 1; // 0 = shared
+                const int step = dir < 0 ? choices-1 : 1;
+                set_coop_battle_owner(tag, (coop_battle_owner(tag)+step)%choices);
+            }});
+        }
+        const auto party=coop_battle_party();
+        for (unsigned i=0; i<4; ++i) {
+            const unsigned tag=coop_battle_assignment::party_tag(party,i);
+            if (!tag || coop_battle_assignment::index(tag)>=0) continue;
+            g_items.push_back({L"Kampf: Unbekannt", [tag] {
+                wchar_t code[16]; std::swprintf(code,16,L"%04X",tag);
+                return std::wstring(coop_tr(L"Alle Spieler"))+L" ("+code+L")";
+            }, nullptr});
+        }
+        finish_group(3);
+        g_items.push_back({L"Zuganzeige", [] { return onoff(coop_turn_indicator_enabled()); },
+                           [](int) { set_coop_turn_indicator(!coop_turn_indicator_enabled()); }});
+        g_items.push_back({L"Zugvibration", [] { return onoff(coop_turn_vibration()); },
+                           [](int) { set_coop_turn_vibration(!coop_turn_vibration()); }});
+        g_items.push_back({L"Vibrationsstärke", [] { return std::to_wstring(coop_turn_strength())+L" %"; },
+                           [](int dir) { int n=coop_turn_strength()+(dir<0?-10:10); set_coop_turn_strength(n<10?100:n>100?10:n); }});
+        g_items.push_back({L"Vibrationsdauer", [] { return std::to_wstring(coop_turn_duration())+coop_tr(L" ms"); },
+                           [](int dir) { static constexpr int values[]={100,200,300,500}; int i=0;
+                               for (;i<3 && values[i]!=coop_turn_duration();++i) {}
+                               set_coop_turn_duration(values[(i+(dir<0?3:1))%4]); }});
+        finish_group(4);
+    }
     g_items.push_back({nullptr, [] { return std::wstring(L"System"); }, nullptr, true});
     g_items.push_back({L"Beim Start nach Updates suchen", [&c] { return onoff(c.update_check == 1); },
                        [&c](int) { c.update_check = c.update_check == 1 ? 0 : 1; }});
@@ -227,7 +337,20 @@ void build_items() {
 
 // one line of help per item, shown under the list
 const wchar_t* item_help(const wchar_t* label) {
+    if (player_name_row(label)>=0) return L"Enter/Kreuz: Namen bearbeiten. Tastatur: bis zu 16 Zeichen. Leerer Name = Standard.";
+    if (label) {
+        for (const auto& c : coop_battle_assignment::characters)
+            if (std::wcscmp(label,c.label)==0) return L"Kampfzuweisung nach Charakter-ID. * = im aktuellen Kampfteam. Ist der Spieler getrennt, übernimmt der Gastgeber. Alle Spieler = geteilt.";
+        if (std::wcscmp(label,L"Kampf: Unbekannt")==0) return L"Unbekannte Charaktere bleiben geteilt.";
+    }
     static const wchar_t* const H[][2] = {
+        {L"Zuganzeige", L"Zeigt den aktiven Spieler bei der Befehlsauswahl im Kampf an. Unabhängig von der Vibration."},
+        {L"Zugvibration", L"Vibriert beim Beginn der Befehlsauswahl. Benötigt aktivierte globale Vibration."},
+        {L"Vibrationsstärke", L"Stärke des kurzen Hinweises: 10 bis 100 Prozent."},
+        {L"Vibrationsdauer", L"Dauer des Hinweises: 100, 200, 300 oder 500 Millisekunden."},
+        {L"Lokaler Koop", L"Experimenteller lokaler Koop mit XInput und PlayStation-HID. Weise den Spielern Charaktere für den Kampf zu."},
+        {L"Spieleranzahl", L"Reserviert 2 bis 4 Spielerplätze nach Verbindungsreihenfolge. Der erste verbundene reservierte Spieler ist Gastgeber."},
+        {L"Erkundung", L"Nur der aktive Gastgeber steuert die Erkundung. Menüs und unklare Situationen bleiben geteilt (experimentell)."},
         {L"Slot", L"Wähle einen von 10 Plätzen. „Auto“ wird nach jedem Kartenwechsel von selbst beschrieben."},
         {L"Savestate speichern (F5, Back+R1)", L"Speichert genau diese Stelle im gewählten Slot."},
         {L"Savestate laden (F9, Back+L1)", L"Lädt den gewählten Slot. Nicht gespeicherter Fortschritt geht verloren."},
@@ -484,11 +607,10 @@ const Thumb& slot_thumb(int slot) {
 void render_locked() {
     if (g_items.empty()) build_items();
     g_tab = tab_of(g_sel);
-    int ntab = tab_count();
     int first, end;
     tab_range(g_tab, &first, &end);
-    int most = 1;  // the panel keeps one size for all tabs: the longest tab decides
-    for (int t = 0; t < ntab; t++) { int f, e; tab_range(t, &f, &e); most = std::max(most, e - f); }
+    // Original Video tab capacity. New options scroll without scaling every tab.
+    constexpr int most = 14;
     const int BASE_W = 1120, ROW = 42, TOP = 152, BOTTOM = 168;
     int base_h = TOP + most * ROW + BOTTOM;
     // about nine tenths of the picture height, never wider than the window
@@ -529,13 +651,20 @@ void render_locked() {
     HFONT fsmall = CreateFontW(-S(18), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, FACE);
 
     // layout
-    std::wstring title = platform::tr(L"Einstellungen");
+    const bool multiplayer = rows > 0 && g_items[first].group != 0;
+    auto menu_text = [multiplayer](const wchar_t* key) {
+        return multiplayer ? coop_tr(key) : platform::tr(key);
+    };
+    std::wstring title = menu_text(L"Einstellungen");
     SelectObject(dc, ftitle);
     SIZE tsz{};
     GetTextExtentPoint32W(dc, title.c_str(), (int)title.size(), &tsz);
     RECT title_r{S(16), S(6), S(16) + tsz.cx + S(56), S(58)};
     std::vector<std::wstring> names;
-    for (auto& it : g_items) if (it.header) names.push_back(platform::tr(it.value()));
+    for (auto& it : g_items) if (it.header) {
+        const auto key = it.value();
+        names.emplace_back(key == L"Mehrspieler" ? coop_tr(key.c_str()) : platform::tr(key.c_str()));
+    }
     SelectObject(dc, ftab);
     std::vector<int> wd(names.size());
     int total = 0;
@@ -544,6 +673,30 @@ void render_locked() {
         GetTextExtentPoint32W(dc, names[i].c_str(), (int)names[i].size(), &sz);
         wd[i] = sz.cx + S(34);
         total += wd[i];
+    }
+    // Keep every tab visible, including the longer localized Multiplayer label.
+    if (total + S(4) * (int)(names.size() - 1) > W - S(32)) {
+        SelectObject(dc, frow);
+        DeleteObject(ftab);
+        ftab = CreateFontW(-S(19), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, FACE);
+        SelectObject(dc, ftab);
+        total = 0;
+        for (size_t i = 0; i < names.size(); ++i) {
+            SIZE sz{};
+            GetTextExtentPoint32W(dc, names[i].c_str(), (int)names[i].size(), &sz);
+            wd[i] = sz.cx + S(18);
+            total += wd[i];
+        }
+    }
+    // Fit wide fallback fonts without expanding the panel.
+    const int budget = W - S(32) - S(4) * ((int)names.size() - 1);
+    if (total > budget && budget > 0) {
+        int used = 0;
+        for (auto& width : wd) {
+            width = width * budget / total;
+            used += width;
+        }
+        total = used;
     }
     int tab_gap = names.size() > 1 ? std::max(S(4), std::min(S(14), (W - S(32) - total) / (int)(names.size() - 1))) : 0;
     int tabs_w = total + tab_gap * (int)(names.size() > 0 ? names.size() - 1 : 0);
@@ -565,6 +718,24 @@ void render_locked() {
         tx += wd[i] + tab_gap;
     }
     panel(cv, (float)S(12), (float)py0, (float)(W - S(24)), (float)(py1 - py0), fs);
+    const int begin_row = first + g_first, end_row = std::min(end, begin_row + vis);
+    auto group_head = [&](int i) {
+        return i == begin_row || g_items[i-1].group != g_items[i].group;
+    };
+    if (multiplayer) {
+        for (int i = begin_row; i < end_row; ++i) {
+            if (!group_head(i)) continue;
+            const int y = py0 + S(14 + (i - begin_row) * ROW);
+            if (i != begin_row)
+                rr_solid(cv, S(44), y, W-S(104), std::max(1,S(1.5)), 0, 0x786339, .42f);
+        }
+    }
+    if (rows > vis) {
+        const int track = S(vis * ROW), thumb = std::max(S(16), track * vis / rows);
+        const int y = py0 + S(14), x = W-S(27);
+        rr_solid(cv,x,y,S(6),track,S(3),0x202744,.45f);
+        rr_solid(cv,x,y+(track-thumb)*g_first/(rows-vis),S(6),thumb,S(3),0x916315,.98f);
+    }
     if (g_sel >= first + g_first && g_sel < first + g_first + vis) {
         int y = py0 + S(14 + (g_sel - first - g_first) * ROW);
         rr_solid(cv, (float)S(30), (float)y + fs, (float)(W - S(60)), (float)S(ROW) - 2 * fs, 8 * fs, 0xB09A58, 0.85f);
@@ -614,6 +785,20 @@ void render_locked() {
     panel(cv, (float)S(12), (float)hy0, (float)(W - S(24)), (float)(hy1 - hy0), fs);
     rr_solid(cv, (float)S(60), (float)ky0, (float)(W - S(120)), (float)(ky1 - ky0), (ky1 - ky0) / 2.0f, 0x10121C, 0.62f);
 
+    // Fit inside the existing title row, even with four players at 4:3.
+    const unsigned mode = coop_mode();
+    const int seats = multiplayer && coop_enabled(mode) ? std::min(coop::max_players,coop_players(mode)) : 0;
+    const int strip_x = W-S(16)-seats*S(151);
+    if (seats) rr_solid(cv,strip_x-S(196),S(12),S(186),S(40),S(10),0x11192D,.93f);
+    auto seat_state = [](int seat){ return (g_drawn_strip >> (8*seat)) & 255u; };
+    for (int seat=0;seat<seats;++seat) {
+        const unsigned state=seat_state(seat);
+        const int x=strip_x+seat*S(151);
+        const bool active=(state & pad_identify)!=0, online=(state & pad_online)!=0;
+        rr_solid(cv,x,S(9),S(144),S(46),S(10),active?0xFFF0AA:online?0x8ABFB6:0x858996,1.f);
+        rr_solid(cv,x+S(2),S(11),S(140),S(42),S(8),active?0xFFCE64:online?0x173749:0x252A39,1.f);
+        rr_solid(cv,x+S(10),S(26),S(12),S(12),S(6),active?0x744708:online?0x62F1B5:0x9499A7,1.f);
+    }
     // text, drawn by GDI over the shapes; GDI clears the alpha of the pixels it touches, so the
     // shapes' alpha is put back afterwards
     u32* px = (u32*)bits;
@@ -625,33 +810,63 @@ void render_locked() {
     SelectObject(dc, ftab);
     for (size_t i = 0; i < names.size(); i++) {
         bool on = (int)i == g_tab;
-        glow_text(dc, names[i], tab_r[i], DT_CENTER | DT_VCENTER | DT_SINGLELINE, on ? RGB(255, 226, 130) : RGB(190, 214, 236),
+        glow_text(dc, names[i], tab_r[i], DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS, on ? RGB(255, 226, 130) : RGB(190, 214, 236),
                   RGB(10, 14, 30), S(1.5));
     }
-    if (vis < rows) {
+    if (seats) {
         SelectObject(dc, fsmall);
-        std::wstring m = std::wstring(g_first > 0 ? L"▲" : L"  ") + L" " + (g_first + vis < rows ? L"▼" : L"  ");
-        RECT mr{S(30), py0 + S(4), W - S(28), py0 + S(16)};
-        glow_text(dc, m, mr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE, NAVY, GLOW, S(1));
+        RECT hint{strip_x-S(192),S(8),strip_x-S(14),S(56)};
+        glow_text(dc,coop_tr(L"R2/RT: Erkennen"),hint,
+                  DT_CENTER|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS,RGB(255,244,204),RGB(8,14,30),S(2));
+        for (int seat=0;seat<seats;++seat) {
+            const unsigned state=seat_state(seat);
+            const int id=int(state & 7u)-1, x=strip_x+seat*S(151);
+            const bool active=(state & pad_identify)!=0, online=(state & pad_online)!=0;
+            const std::wstring player=L"P"+std::to_wstring(seat+1);
+            std::wstring source;
+            if (!online) source=id<0?L"—":coop_tr(L"Getrennt");
+            else if (id==coop::hid_source) source=L"PS HID";
+            else source=L"XI "+std::to_wstring(id+1);
+            RECT pr{x+S(25),S(10),x+S(66),S(54)}, sr{x+S(66),S(10),x+S(139),S(54)};
+            const UINT fmt=DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS;
+            SetTextColor(dc,active?RGB(48,31,9):online?RGB(248,251,255):RGB(178,184,199));
+            SelectObject(dc,ftab);
+            DrawTextW(dc,player.c_str(),-1,&pr,fmt);
+            SelectObject(dc,fsmall);
+            DrawTextW(dc,source.c_str(),-1,&sr,fmt);
+        }
     }
-    for (int i = first + g_first; i < std::min(end, first + g_first + vis); i++) {
+    static constexpr const wchar_t* categories[] = {L"", L"PARTIE", L"SPIELER", L"KAMPF", L"ZUGHINWEISE"};
+    for (int i = begin_row; i < end_row; ++i) {
         const Item& it = g_items[i];
         int y = py0 + S(14 + (i - first - g_first) * ROW);
         bool sel = i == g_sel;
+        if (multiplayer && group_head(i)) {
+            SelectObject(dc, fsmall);
+            RECT gr{S(68), y, S(238), y+S(ROW)};
+            glow_text(dc, coop_tr(categories[it.group]), gr, DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS,
+                      RGB(108,69,12), GLOW, S(1));
+        }
         SelectObject(dc, frow);
         if (sel) {
             RECT cr{S(36), y, S(64), y + S(ROW)};
             glow_text(dc, L"►", cr, DT_CENTER | DT_VCENTER | DT_SINGLELINE, RGB(170, 110, 10), GLOW, S(1.5));
         }
-        RECT lr{S(66), y, W - S(360), y + S(ROW)};
-        glow_text(dc, platform::tr(it.label), lr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS, NAVY, GLOW, S(1.2));
+        const int split = W - S(multiplayer ? 444 : 360);
+        RECT lr{S(multiplayer ? 250 : 66), y, split-S(8), y + S(ROW)};
+        std::wstring label = menu_text(it.label);
+        if (it.group == 3) {
+            auto sep = label.find(L": ");
+            if (sep != std::wstring::npos) label.erase(0, sep+2);
+        }
+        glow_text(dc, label, lr, DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX, NAVY, GLOW, S(1.2));
         std::wstring v = it.value();
         if (!v.empty()) {
             bool action = v == L"öffnen" || v == L"speichern" || v == L"laden" || v == L"beenden";
-            v = platform::tr(v);
-            if (sel && it.change && !action) v = L"‹  " + v + L"  ›";
-            RECT vr{W - S(360), y, W - S(52), y + S(ROW)};
-            glow_text(dc, v, vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE, sel ? RGB(150, 40, 10) : VALUE, GLOW, S(1.2));
+            if (it.group != 2) v = menu_text(v.c_str());
+            if (sel && it.change && !action && player_name_row(it.label)<0) v = L"‹  " + v + L"  ›";
+            RECT vr{split, y, W - S(52), y + S(ROW)};
+            glow_text(dc, v, vr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX, sel ? RGB(150, 40, 10) : VALUE, GLOW, S(1.2));
         }
     }
     if (!prev_caption.empty()) {
@@ -660,13 +875,13 @@ void render_locked() {
         if (!prev_missing.empty()) glow_text(dc, prev_missing, prev_r, DT_CENTER | DT_VCENTER | DT_SINGLELINE, RGB(200, 205, 220), RGB(20, 22, 34), S(1));
     }
     SelectObject(dc, fhelp);
-    std::wstring help = g_note.empty() ? platform::tr(item_help(g_items[g_sel].label)) : platform::tr(g_note);
+    std::wstring help = g_note.empty() ? menu_text(item_help(g_items[g_sel].label)) : menu_text(g_note.c_str());
     RECT hr{S(42), hy0 + S(20), W - S(42), hy1 - S(16)};
     glow_text(dc, help, hr, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_END_ELLIPSIS, g_note.empty() ? NAVY : RGB(150, 40, 10), GLOW, S(1.2));
     SelectObject(dc, fsmall);
     RECT kr{S(70), ky0, W - S(70), ky1};
     SetTextColor(dc, RGB(220, 224, 236));
-    DrawTextW(dc, platform::tr(L"L1/R1 oder Q/E: Reiter    ↑↓ Auswahl    ←→ ändern    Kreuz/Enter: auswählen    Kreis/Esc/F1: schließen"),
+    DrawTextW(dc, menu_text(L"L1/R1 oder Q/E: Reiter    ↑↓ Auswahl    ←→ ändern    Kreuz/Enter: auswählen    Kreis/Esc/F1: schließen"),
               -1, &kr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     GdiFlush();
     g_px.resize((size_t)W * H);
@@ -716,7 +931,9 @@ bool overlay_open() { return g_open.load(std::memory_order_acquire); }
 void overlay_set_open(bool on) {
     if (on == g_open.load()) return;
     std::lock_guard<std::mutex> lk(g_mu);
+    g_name_draft.cancel();
     if (on) {
+        g_pad_strip.store(0,std::memory_order_relaxed);
         build_items();
         if (g_sel <= 0 || g_sel >= (int)g_items.size() || g_items[g_sel].header) g_sel = 1;
         g_disc_confirm = g_quit_confirm = false;
@@ -734,9 +951,45 @@ void overlay_set_open(bool on) {
     g_version++;
 }
 
+// TranslateMessage/WM_CHAR supplies layout-aware Unicode.
+bool overlay_handle_char(wchar_t ch) {
+    if (!overlay_open()) return false;
+    std::lock_guard<std::mutex> lk(g_mu);
+    if (g_name_draft.active() && coop_player_names::allowed(ch)) {
+        g_name_draft.append(ch); ++g_version;
+    }
+    return true; // never send name keystrokes to the game
+}
+
 bool overlay_handle_key(int vk) {
     if (!overlay_open()) return false;
     std::lock_guard<std::mutex> lk(g_mu);
+    // Consume menu navigation while editing.
+    if (g_name_draft.active()) {
+        if (vk==VK_RETURN) {
+            set_coop_player_name(g_name_draft.seat,g_name_draft.text);
+            g_name_draft.cancel(); g_note.clear();
+        } else if (vk==VK_ESCAPE || vk==VK_F1) {
+            g_name_draft.cancel(); g_note.clear();
+        } else if (vk==VK_BACK) g_name_draft.backspace();
+        else if (vk==VK_DELETE || (vk=='A' && (GetKeyState(VK_CONTROL)&0x8000))) {
+            g_name_draft.clear();
+        }
+        ++g_version;
+        return true;
+    }
+    if (!g_items.empty() && g_sel>=0 && g_sel<int(g_items.size())) {
+        const int p=player_name_row(g_items[g_sel].label);
+        if (p>=0 && (vk==VK_RETURN || vk==VK_SPACE)) {
+            if (vk==VK_RETURN) {
+                g_name_draft.begin(p,coop_player_name(p));
+                g_note=L"Namen eingeben (max. 16 Zeichen). Enter: speichern. Esc: abbrechen. Entf: löschen.";
+                ++g_version;
+            }
+            return true;
+        }
+    }
+    const unsigned previous_coop_mode = coop_mode();
     switch (vk) {
     case VK_UP: move_sel(-1); break;
     case VK_DOWN: move_sel(1); break;
@@ -759,6 +1012,12 @@ bool overlay_handle_key(int vk) {
         return true;
     default: return true;
     }
+    // Rebuild after the callback returns, with the menu lock held.
+    // The switch and player count both precede the rows they control.
+    if (previous_coop_mode != coop_mode()) {
+        g_first = 0;
+        build_items();
+    }
     g_version++;
     return true;
 }
@@ -767,26 +1026,63 @@ bool overlay_handle_key(int vk) {
 void overlay_poll_controller() {
     static WORD prev = 0;
     static double next_repeat = 0;
-    XINPUT_STATE xs;
-    if (!pad_state(&xs)) { prev = 0; return; }
-    WORD b = xs.Gamepad.wButtons;
-    if (xs.Gamepad.sThumbLY > 16000) b |= XINPUT_GAMEPAD_DPAD_UP;
-    if (xs.Gamepad.sThumbLY < -16000) b |= XINPUT_GAMEPAD_DPAD_DOWN;
-    if (xs.Gamepad.sThumbLX < -16000) b |= XINPUT_GAMEPAD_DPAD_LEFT;
-    if (xs.Gamepad.sThumbLX > 16000) b |= XINPUT_GAMEPAD_DPAD_RIGHT;
+    static unsigned old_mode = 0;
+    static std::array<bool, coop::source_count> previous_chord{};
+    const unsigned mode = coop_mode();
+    const bool shared = coop_enabled(mode);
+    const bool mode_changed = old_mode != 0 && mode != old_mode;
+    if (mode != old_mode) { previous_chord.fill(false); old_mode = mode; }
+    auto menu_buttons = [](const XINPUT_GAMEPAD& p) -> WORD {
+        WORD b = p.wButtons;
+        if (p.sThumbLY > 16000) b |= XINPUT_GAMEPAD_DPAD_UP;
+        if (p.sThumbLY < -16000) b |= XINPUT_GAMEPAD_DPAD_DOWN;
+        if (p.sThumbLX < -16000) b |= XINPUT_GAMEPAD_DPAD_LEFT;
+        if (p.sThumbLX > 16000) b |= XINPUT_GAMEPAD_DPAD_RIGHT;
+        return b;
+    };
+    WORD b = 0;
+    bool physical_combo = false;
+    if (shared) {
+        XINPUT_STATE raw[coop::source_count]{};
+        bool present[coop::source_count]{};
+        int assigned[coop::max_players]{};
+        coop_snapshot(raw, present, assigned);
+        if (overlay_open())
+            g_pad_strip.store(pad_status(raw,present,assigned,coop_players(mode),GetTickCount64()),
+                              std::memory_order_relaxed);
+        // Track the chord by physical source, not by a possibly changing player index.
+        for (int id = 0; id < coop::source_count; ++id) {
+            bool selected = false;
+            for (int p = 0; p < coop_players(mode); ++p) if (assigned[p] == id) selected = true;
+            const bool chord = selected && present[id] && coop::overlay_chord({true, raw[id].Gamepad.wButtons});
+            physical_combo |= chord && !previous_chord[id];
+            previous_chord[id] = chord;
+            if (selected && present[id]) b |= menu_buttons(raw[id].Gamepad);
+        }
+        b = coop::clean_directions(b);
+    } else {
+        if (overlay_open()) g_pad_strip.store(0,std::memory_order_relaxed);
+        XINPUT_STATE xs{};
+        if (!pad_state(&xs)) { prev = 0; return; }
+        b = menu_buttons(xs.Gamepad);
+    }
+    // A held confirm button must not toggle the new mode back on the next poll.
+    if (mode_changed) { prev = b; next_repeat = host_time_sec() + 0.35; return; }
     WORD fresh = b & ~prev;
     double t = host_time_sec();
     const WORD dirs = XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT | XINPUT_GAMEPAD_DPAD_RIGHT;
     if (fresh & dirs) next_repeat = t + 0.35;
     else if ((b & dirs) && t >= next_repeat) { fresh |= b & dirs; next_repeat = t + 0.09; }
     prev = b;
-    bool combo = ((b & XINPUT_GAMEPAD_BACK) && (b & XINPUT_GAMEPAD_START) && (fresh & (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START))) ||
-                 (fresh & PAD_GUIDE);  // PS button
+    bool combo = shared ? physical_combo :
+                 (((b & XINPUT_GAMEPAD_BACK) && (b & XINPUT_GAMEPAD_START) && (fresh & (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START))) ||
+                  (fresh & PAD_GUIDE));  // PS button
     if (!overlay_open()) {
         if (combo) overlay_set_open(true);
         return;
     }
-    if (combo || (fresh & XINPUT_GAMEPAD_B)) { overlay_set_open(false); return; }
+    if (combo) { overlay_set_open(false); return; }
+    if (fresh & XINPUT_GAMEPAD_B) { overlay_handle_key(VK_ESCAPE); return; }
     if (fresh & XINPUT_GAMEPAD_DPAD_UP) overlay_handle_key(VK_UP);
     if (fresh & XINPUT_GAMEPAD_DPAD_DOWN) overlay_handle_key(VK_DOWN);
     if (fresh & XINPUT_GAMEPAD_DPAD_LEFT) overlay_handle_key(VK_LEFT);
@@ -980,6 +1276,77 @@ bool fps_pixels(int target_h, int fps, std::vector<u32>& out, int& w, int& h, u6
     return true;
 }
 
+
+// Render a cached small BGRA plaque. Called only
+// from the presenter (same thread as fps_pixels); no game input or HID calls.
+bool coop_turn_pixels(int target_h, unsigned tag, int selected, bool fallback,
+                      std::vector<u32>& out, int& w, int& h, u64& version) {
+    if (!tag || selected < -2 || selected > 3 || target_h < 1) return false;
+    static int for_h=0, for_player=-3, bw=0, bh=0;
+    static unsigned for_tag=0;
+    static bool for_fallback=false;
+    static u64 cached_version=0;
+    static std::vector<u32> px;
+    static unsigned for_names=0;
+    static std::string for_language;
+    const unsigned names_revision=coop_player_name_revision();
+    if (target_h!=for_h || tag!=for_tag || selected!=for_player || fallback!=for_fallback || names_revision!=for_names || for_language!=config().language || px.empty()) {
+        const double s=std::min(5.0,ui_scale(target_h,860.0));
+        const int W=std::max(1,int(250*s)), H=std::max(1,int(62*s));
+        BITMAPINFO bi{};
+        bi.bmiHeader.biSize=sizeof(bi.bmiHeader);
+        bi.bmiHeader.biWidth=W; bi.bmiHeader.biHeight=-H;
+        bi.bmiHeader.biPlanes=1; bi.bmiHeader.biBitCount=32;
+        bi.bmiHeader.biCompression=BI_RGB;
+        HDC dc=CreateCompatibleDC(nullptr);
+        if (!dc) return false;
+        void* bits=nullptr;
+        HBITMAP bm=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&bits,nullptr,0);
+        if (!bm || !bits) { if (bm) DeleteObject(bm); DeleteDC(dc); return false; }
+        HGDIOBJ oldbm=SelectObject(dc,bm);
+        if (!oldbm || oldbm==HGDI_ERROR) { DeleteObject(bm); DeleteDC(dc); return false; }
+        HFONT f1=CreateFontW(-std::max(1,int(23*s)),0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
+        HFONT f2=CreateFontW(-std::max(1,int(18*s)),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
+        static const COLORREF colors[]={RGB(115,183,255),RGB(112,229,166),RGB(255,201,101),RGB(207,163,255)};
+        const COLORREF accent=selected>=0?colors[selected]:RGB(217,222,235);
+        RECT all{0,0,W,H};
+        HBRUSH bg=CreateSolidBrush(RGB(18,22,34));
+        HBRUSH bar=CreateSolidBrush(accent);
+        if (!bg || !bar || !f1 || !f2) {
+            if (bg) DeleteObject(bg); if (bar) DeleteObject(bar);
+            if (f1) DeleteObject(f1); if (f2) DeleteObject(f2);
+            SelectObject(dc,oldbm); DeleteObject(bm); DeleteDC(dc); return false;
+        }
+        FillRect(dc,&all,bg); DeleteObject(bg);
+        RECT stripe{0,0,std::max(2,int(5*s)),H};
+        FillRect(dc,&stripe,bar); DeleteObject(bar);
+        SetBkMode(dc,TRANSPARENT);
+        HGDIOBJ oldfont=SelectObject(dc,f1);
+        SetTextColor(dc,accent);
+        std::wstring line=selected>=0?coop_player_label(selected):std::wstring(coop_tr(selected==-1?L"Alle Spieler":L"Tastatur"));
+        if (fallback) { line+=L" ("; line+=coop_tr(L"Gastgeber"); line+=L")"; }
+        RECT r1{int(14*s),int(3*s),W-int(8*s),int(33*s)};
+        DrawTextW(dc,line.c_str(),-1,&r1,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
+        SelectObject(dc,f2); SetTextColor(dc,RGB(233,236,243));
+        const auto* name=coop_turn_indicator::name(tag);
+        std::wstring character=coop_tr(name ? name : L"Unbekannt");
+        RECT r2{int(14*s),int(33*s),W-int(8*s),H-int(3*s)};
+        DrawTextW(dc,character.c_str(),-1,&r2,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
+        GdiFlush();
+        px.resize(size_t(W)*H);
+        const auto* src=static_cast<const u32*>(bits);
+        for (size_t i=0;i<px.size();++i) px[i]=(src[i]&0xFFFFFFu)|0xE8000000u;
+        if (oldfont && oldfont!=HGDI_ERROR) SelectObject(dc,oldfont);
+        SelectObject(dc,oldbm); DeleteObject(bm); DeleteDC(dc); DeleteObject(f1); DeleteObject(f2);
+        bw=W; bh=H; for_h=target_h; for_tag=tag; for_player=selected; for_fallback=fallback; for_names=names_revision;
+        for_language=config().language;
+        ++cached_version;
+    }
+    if (version!=cached_version || out.size()!=px.size()) out=px;
+    w=bw; h=bh; version=cached_version;
+    return true;
+}
+
 void overlay_set_target_w(int w) { g_target_w = w; }
 
 bool overlay_pixels(int target_h, std::vector<u32>& out, int& w, int& h, u64& version) {
@@ -989,6 +1356,13 @@ bool overlay_pixels(int target_h, std::vector<u32>& out, int& w, int& h, u64& ve
     }
     std::lock_guard<std::mutex> lk(g_mu);
     static int drawn_w = 0;
+    if (g_sel >= 0 && g_sel < (int)g_items.size() && g_items[g_sel].group) {
+        const unsigned status = g_pad_strip.load(std::memory_order_relaxed);
+        if (status != g_drawn_strip) {
+            g_drawn_strip = status;
+            ++g_version;
+        }
+    }
     if (target_h != g_target_h || g_drawn != g_version || g_target_w != drawn_w) {
         g_target_h = target_h;
         drawn_w = g_target_w;
